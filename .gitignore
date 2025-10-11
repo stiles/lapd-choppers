@@ -1,0 +1,52 @@
+# Archive and planning
+archive/
+PLANNING.md
+
+# Data directories (exclude large downloads and raw data)
+data/raw/
+data/processed/
+data/aggregates/
+*.zip
+*.parquet
+
+# Keep reference data visible for version control
+!data/reference/
+
+# FAA database (very large)
+ReleasableAircraft/
+ReleasableAircraft.zip
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.venv
+
+# Jupyter
+.ipynb_checkpoints
+*.ipynb
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+*.jsonl
+
+# Environment variables
+.env
+.env.local
