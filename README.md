@@ -1,6 +1,6 @@
 # LAPD Helicopters Archive
 
-A durable, queryable archive of LAPD helicopter flights using FlightRadar24 data. Build once, run forever.
+A durable archive of LAPD helicopter flights using FlightRadar24 data.
 
 ## Quick Start
 
@@ -19,7 +19,7 @@ Or create a `.env` file:
 FLIGHTRADAR_API_KEY=your-key-here
 ```
 
-### 3. Build reference data ✅ (Already complete!)
+### 3. Build reference data
 
 **Aircraft master** (18 helicopters with clean icao24 codes):
 ```bash
@@ -33,7 +33,7 @@ python scripts/fetch_lapd_boundaries.py --out data/reference/
 
 Both reference datasets are already in `data/reference/` and version controlled.
 
-## Project Structure
+## Project structure
 
 ```
 lapd-choppers/
@@ -53,13 +53,13 @@ lapd-choppers/
 └── PLANNING.md              # Full architecture & roadmap
 ```
 
-## Data Sources
+## Data sources
 
 - **Primary**: FlightRadar24 via pyfr24 (authorized API)
 - **Reference**: FAA Releasable Aircraft database (weekly refresh)
 - **Context**: LAPD divisions, census tracts, 311 calls (optional)
 
-## Key Identifiers
+## Key identifiers
 
 - **N-number** (tail): FAA registration (e.g., N221LA)
 - **icao24**: Mode-S code hex (e.g., a1e5b3)  
@@ -67,16 +67,16 @@ lapd-choppers/
 
 The aircraft master maintains the canonical mapping between these IDs.
 
-## Development Phases
+## Development phases
 
-### ✅ Phase 0 — Preflight (Complete!)
+### Phase 0 — Preflight (Complete)
 - [x] Repository structure & .gitignore
 - [x] Dependencies (requirements.txt)
 - [x] Aircraft master: 18 LAPD helicopters with clean icao24 codes
 - [x] LAPD boundaries: bureaus, divisions, reporting districts
 - [x] Scripts: `convert_archive_aircraft.py`, `fetch_lapd_boundaries.py`, `build_aircraft_master.py`
 
-### 🚧 Phase 1 — Proof of Concept (7 days) — In Progress
+### Phase 1 — Proof of Concept (7 days) — In Progress
 **Goal**: Individual flight tracking for economical API usage
 
 - [ ] Capture script: fetch flights by icao24/date with pyfr24
@@ -89,19 +89,19 @@ The aircraft master maintains the canonical mapping between these IDs.
 
 **Deliverable**: 7-day archive for all 18 helicopters (~126 API calls)
 
-### 🔜 Phase 2 — Continuous Capture
+### Phase 2 — Continuous Capture
 - [ ] Daily scheduled job (2am, fetch yesterday)
 - [ ] Only fetch active helicopters (check metadata first)
 - [ ] Automatic normalization & aggregation pipeline
 - [ ] Weekly summary reports
 
-### 🔜 Phase 3 — Backfill & Multi-year Archive
+### Phase 3 — Backfill & Multi-year Archive
 - [ ] Incremental backfill (rolling date windows)
 - [ ] Credit budget management
 - [ ] Resume capability for interrupted backfills
 - [ ] Historical aggregations
 
-### 🔜 Phase 4 — Newsroom-ready Outputs
+### Phase 4 — Newsroom-ready Outputs
 - [ ] H3 heat layers (time overhead per hex)
 - [ ] Division rankings (time overhead, night share)
 - [ ] "Week in the Air" summary tables
