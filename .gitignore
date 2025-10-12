@@ -1,6 +1,5 @@
-# Archive and planning
+# Archive
 archive/
-PLANNING.md
 
 # Data directories (exclude large downloads and raw data)
 data/raw/
@@ -25,7 +24,7 @@ __pycache__/
 env/
 venv/
 ENV/
-.venv
+.venv/
 
 # Jupyter
 .ipynb_checkpoints

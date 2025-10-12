@@ -1,0 +1,217 @@
+# LAPD helicopter archive — PLANNING.md
+
+## Guiding principles
+- Build once, run forever. Prefer scheduled jobs over notebooks
+- Keep IDs straight: N-number ↔ FAA unique_id ↔ icao24
+- Partition early, validate often, document decisions
+- Use the authorized FlightRadar24 key for primary collection and long-term storage
+- Focus on aggregates for storytelling not individual addresses
+
+## Project scope
+**Goal**: a durable queryable archive of LAPD helicopter flights with fast rollups for maps and analysis.  
+**Footprint**: greater Los Angeles with a bounding box around LA County for collection.  
+**Time horizon**: start with 7 days then expand to multi-year via backfill and continuous capture.
+
+## Data sources
+- **Primary**: FlightRadar24 via pyfr24 (authorized API key "FLIGHTRADAR_API_KEY")
+- **Reference**: FAA Releasable Aircraft master to maintain a clean current list of LAPD tails
+- **Context (optional)**: LAPD divisions census tracts 311 or calls-for-service summaries for comparisons
+
+## Roles and identifiers
+- Aircraft master joins: `n_number` (tail) FAA `unique_id` `mode_s_code_hex` → `icao24`
+- Flight track points: time series keyed by `flight_id`
+- Spatial joins: H3 hex at res 8–9 plus LAPD division polygons
+
+## Architecture sketch
+```
+repo/
+  data/
+    raw/                 # raw pulls by day and by tail
+    processed/           # normalized parquet
+    aggregates/          # H3 and division rollups
+    reference/           # aircraft master boundaries
+  jobs/
+    capture/             # pyfr24 collectors
+    normalize/           # raw → points / flights
+    aggregate/           # points → H3/divisions
+  notebooks/             # ad hoc QA only
+  scripts/               # small CLIs
+  Makefile
+```
+
+## Phases
+
+### Phase 0 — preflight (COMPLETE)
+All reference data captured and version controlled:
+- 18 LAPD helicopters with clean `icao24` codes in `data/reference/aircraft_master.json`
+- LAPD geographic boundaries (4 bureaus, 21 divisions, 1,191 reporting districts)
+- Scripts: `fetch_lapd_boundaries.py`, `build_aircraft_master.py`
+
+### Phase 1 — capture pipeline (IN PROGRESS)
+
+**Status**: Capturing full year 2025 (Jan 1 - Oct 12 = 285 days)
+- ~5,000+ individual flights expected
+- ~3% API credits used (very economical!)
+- Batch capture script running: `./scripts/batch_capture.sh`
+
+**Completed:**
+- [x] Build `capture_flights.py`: fetch individual flights by N-number for a date
+- [x] Implement incremental logic: skip existing dates, resume on failure
+- [x] Logging: `logs/capture/{YYYY-MM-DD}.jsonl` with API usage, point counts, errors
+- [x] Batch capture script for date ranges
+- [x] Partitioned storage: `data/raw/flights/{icao24}/{YYYY-MM-DD}/`
+
+**Next:**
+- [ ] Normalize raw JSON → parquet:
+  - `points`: time-series (flight_id, ts, lat, lon, alt, speed, heading)
+  - `flights`: per-flight stats (flight_id, icao24, start_ts, end_ts, duration_s, distance_km, bbox)
+- [ ] QA checks: completeness, gap detection, speed/altitude filters
+- [ ] Spatial join: points → H3 hex (res 8-9) + LAPD divisions
+- [ ] First aggregations: time_overhead_s per hex/division
+
+**Deliverable**: Full year 2025 (~5,130 API calls)
+
+### Phase 2 — continuous capture
+- **Daily scheduled job** (2am local): fetch yesterday's flights for all 18 helicopters
+- **Smart filtering**: Check metadata first, only fetch active helicopters
+- **Automatic pipeline**: capture → normalize → aggregate
+- **Monitoring**: Daily completeness reports, credit usage tracking
+- **Cost**: ~18 API calls/day (one per helicopter)
+
+### Phase 3 — backfill and multi-year archive
+- **Incremental approach**: Backfill in date windows (e.g., 30 days at a time)
+- **Resume capability**: Track which dates/helicopters already exist
+- **Credit budget**: Set daily/weekly limits, pause if floor is reached
+- **Rolling backfill**: Oldest → newest, re-aggregate after each window
+- **Example**: 1-year backfill = 18 helicopters × 365 days = 6,570 API calls (spread over weeks)
+
+### Phase 4 — newsroom-ready outputs
+- **H3 heat layers**: Time overhead per hex, quantized bins for visualization
+- **Division rankings**: Top 10 by time overhead, night vs day share
+- **"Week in the Air" tables**: Weekly summaries with flight counts, hours, top areas
+- **Streak detection**: Consecutive-day overflight patterns per division
+- **Static maps**: PNG embeds for quick publication
+- **Vector tiles**: Interactive maps with TopoJSON or MVT format
+
+## Storage design
+
+**Economical capture strategy:**
+- Track **individual flights** as atomic units (not daily aggregates)
+- Police helicopters fly ad-hoc missions: ~10 sorties/day with different purposes
+- Individual flights enable mission-level analysis: dwell time, response patterns, hover detection
+- Can always aggregate up to daily/spatial rollups, but can't disaggregate
+
+**Directory structure:**
+```
+data/
+  raw/flights/{icao24}/{YYYY-MM-DD}/
+    flight_{flight_id}.json              # Flight metadata from FR24
+    flight_{flight_id}_tracks.json       # Position time-series
+  processed/
+    points/{year}/{month}/points.parquet # Normalized time-series
+    flights/{year}/{month}/flights.parquet # Per-flight summaries
+  aggregates/
+    h3/{year}/{month}/h3.parquet         # Hex-level rollups
+    divisions/{year}/{month}/divisions.parquet
+  reference/
+    aircraft_master.json                 # 18 helicopters
+    lapd_divisions.geojson               # Spatial boundaries
+logs/capture/{YYYY-MM-DD}.jsonl          # API call tracking
+```
+
+**Indexes**: Partition keys (icao24, year, month, date) for fast scans with DuckDB  
+**Dedup**: Check if `{icao24}/{YYYY-MM-DD}/` partition exists before fetching  
+**Resume**: Skip existing dates, log failures for retry
+
+## Schemas
+
+### aircraft_master
+```
+icao24, n_number, mfr, model, type, owner_name, owner_addr,
+cert_issue, expiry, unique_id, updated_at
+```
+
+### flights
+```
+flight_id, icao24, start_ts, end_ts, duration_s, distance_km,
+min_alt_agl, max_alt_agl, median_alt_agl, min_gs, max_gs, bbox, src
+```
+
+### points
+```
+flight_id, ts, lat, lon, alt_baro, alt_geom, groundspeed, heading, vert_rate, src
+```
+
+### spatial_agg_h3
+```
+h3, dt, passes, points, time_overhead_s,
+median_alt_agl, night_passes, weekend_passes, unique_tails
+```
+
+### spatial_agg_division
+```
+division_id, dt, passes, time_overhead_s, unique_tails, median_alt_agl
+```
+
+## Visualizations
+- **Heat surface**: H3 res 8–9 metric = time_overhead_s quantized bins
+- **Division bars**: rank by time_overhead_s and night share
+- **Streaks**: consecutive-day overflight streaks per division
+- **Before/after**: compare periods around policy or crime shifts
+
+## Credit and rate-limit strategy
+- Budget credits per 24h window with a safety floor
+- Exponential backoff on 429 or transient errors
+- Prioritize capture first backfill second
+- Emit per-job metrics: calls credits spent rows ingested
+
+## Automation
+Makefile targets:
+```
+make aircraft          # refresh FAA master
+make capture-day       # capture all tails for a date
+make normalize-day     # raw → points flights
+make aggregate-day     # build H3 and divisions for a date
+make qa-day            # completeness and anomaly checks
+make backfill RANGE=2023-01-01..2023-03-31  # rolling backfill
+```
+Cron examples:
+- Hourly capture for today’s date
+- Nightly normalize aggregate qa
+- Weekly aircraft refresh and diff
+
+## QA and anomaly handling
+- Drop points with impossible speeds or z-jumps log counts
+- Flag flights with < N points or duration < M minutes
+- Map-review outliers weekly add guardrails not hand edits
+
+## Risks and mitigations
+- **Coverage gaps**: quantify with completeness metrics show ranges
+- **Tail churn**: snapshot FAA master weekly keep retired tails for history
+- **Altitude ambiguity**: prefer AGL where possible disclose if baro-only
+- **Boundary bias**: ensure bbox covers behavior outside LA that still affects residents
+
+## Ethics
+- Aggregate by hex and divisions
+- Avoid pinpoint house-level hovers in public products
+- Provide methodology notes with bins thresholds and smoothing choices
+
+## Next steps
+
+**Currently running:**
+- Batch capture of full year 2025 (Jan 1 - Oct 12)
+- 285 days × 18 helicopters = ~5,130 API calls
+- ~3% credits used so far (very economical)
+
+**Immediate next (once capture completes):**
+1. Build normalization pipeline (`jobs/normalize/normalize_flights.py`):
+   - Raw JSON → parquet (points table + flights table)
+   - Calculate per-flight stats (duration, distance, bbox)
+2. Build first spatial aggregations (H3 + divisions)
+3. QA: completeness reports, gap detection, anomaly checks
+4. Ship first H3 heat layer showing 2025 activity
+
+**Future:**
+- Backfill 2024 (~365 more days)
+- Daily incremental capture (run each morning for yesterday)
+- Automated normalization + aggregation pipeline
