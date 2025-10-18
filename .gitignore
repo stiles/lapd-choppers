@@ -7,6 +7,10 @@ data/processed/
 data/aggregates/
 *.zip
 *.parquet
+BOUNDARIES_COMPLETE.md
+NORMALIZATION_COMPLETE.md
+PHASE2_COMPLETE.md
+PLANNING.md
 
 # Keep reference data visible for version control
 !data/reference/

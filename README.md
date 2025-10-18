@@ -31,6 +31,25 @@ python jobs/capture/capture_flights.py --date 2025-10-10 --only 230LA
 Captured data goes to: `data/raw/flights/{icao24}/{YYYY-MM-DD}/`  
 Logs go to: `logs/capture/{YYYY-MM-DD}.jsonl`
 
+### Normalize data
+
+```bash
+# Normalize single date
+make normalize-day DATE=2025-10-12
+
+# Normalize entire month
+make normalize-month MONTH=2025-09
+
+# Normalize all captured data
+make normalize-all
+
+# Run QA checks
+make qa-summary
+make qa-month MONTH=2025-09
+```
+
+Normalized data goes to: `data/processed/points/{year}/{month}/` and `data/processed/flights/{year}/{month}/`
+
 ## Project structure
 
 ```
@@ -67,25 +86,31 @@ The aircraft master maintains the canonical mapping between these IDs.
 
 ## Status
 
-**Working:**
-- Flight capture via FlightRadar24 API (pyfr24)
-- 18 LAPD helicopters tracked
-- Individual flight records (not daily aggregates)
-- Partitioned storage by helicopter and date
-- Incremental/resumable batch capture
-- Detailed logging with point counts
+**✅ Phase 1 Complete: Capture & Normalization**
 
-**Data captured (2025):**
-- Jan 1 - Oct 12: ~285 days
-- ~5,000+ individual flights
-- Millions of track points
-- ~3% API credits used
+**Captured (2025):**
+- Jan 1 - Oct 12: 285 days
+- 4,760 individual flights
+- 6.35 million track points
 
-**Next:**
-- Normalize raw JSON → parquet (points & flights tables)
+**Normalized:**
+- ✅ Points table: 6.35M time-series position records
+- ✅ Flights table: 4,760 flight summaries with stats
+- ✅ Partitioned by year/month (Parquet format)
+- ✅ QA checks: completeness, anomalies, statistics
+
+**Key insights:**
+- 15 of 18 helicopters actively tracked
+- 6,658 hours of total flight time
+- 642,325 km total distance traveled
+- Median flight: 34 minutes, 70 km
+- Most active month: September (771 flights)
+- Most active helicopter: N228LA (715 flights)
+
+**Next: Phase 2 - Spatial Analysis**
 - Spatial joins (H3 hex + LAPD divisions)
-- Aggregate by division/time period
-- Visualizations
+- Aggregate by hex/division/time period
+- Heat maps and visualizations
 
 ## Storage Design
 
@@ -129,12 +154,6 @@ To refresh (rare):
 python scripts/convert_archive_aircraft.py          # Aircraft master
 python scripts/fetch_lapd_boundaries.py --out data/reference/  # Boundaries
 ```
-
-## Ethics & Privacy
-
-- Aggregate by hex and divisions — avoid house-level granularity
-- Provide methodology notes with bins, thresholds, and smoothing
-- Focus on time-overhead patterns, not individual addresses
 
 ## License
 

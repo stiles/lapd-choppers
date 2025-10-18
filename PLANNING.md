@@ -47,12 +47,13 @@ All reference data captured and version controlled:
 - LAPD geographic boundaries (4 bureaus, 21 divisions, 1,191 reporting districts)
 - Scripts: `fetch_lapd_boundaries.py`, `build_aircraft_master.py`
 
-### Phase 1 — capture pipeline (IN PROGRESS)
+### Phase 1 — capture pipeline (✅ COMPLETE)
 
-**Status**: Capturing full year 2025 (Jan 1 - Oct 12 = 285 days)
-- ~5,000+ individual flights expected
-- ~3% API credits used (very economical!)
-- Batch capture script running: `./scripts/batch_capture.sh`
+**Status**: Full year 2025 captured and normalized!
+- ✅ 285 days (Jan 1 - Oct 12, 2025)
+- ✅ 4,760 individual flights
+- ✅ 6.35 million track points
+- ✅ ~3% API credits used (very economical!)
 
 **Completed:**
 - [x] Build `capture_flights.py`: fetch individual flights by N-number for a date
@@ -60,16 +61,23 @@ All reference data captured and version controlled:
 - [x] Logging: `logs/capture/{YYYY-MM-DD}.jsonl` with API usage, point counts, errors
 - [x] Batch capture script for date ranges
 - [x] Partitioned storage: `data/raw/flights/{icao24}/{YYYY-MM-DD}/`
+- [x] Normalize raw JSON → parquet:
+  - `points`: time-series (flight_id, ts, lat, lon, alt, speed, heading) - 6.35M records
+  - `flights`: per-flight stats (flight_id, icao24, start_ts, end_ts, duration_s, distance_km, bbox) - 4,760 flights
+- [x] QA checks: completeness, gap detection, speed/altitude filters
+- [x] Data quality: 645 flights skipped (<5 points or <60s duration)
 
-**Next:**
-- [ ] Normalize raw JSON → parquet:
-  - `points`: time-series (flight_id, ts, lat, lon, alt, speed, heading)
-  - `flights`: per-flight stats (flight_id, icao24, start_ts, end_ts, duration_s, distance_km, bbox)
-- [ ] QA checks: completeness, gap detection, speed/altitude filters
+**Key Stats:**
+- 15 of 18 helicopters actively tracked
+- 6,658 hours of total flight time
+- 642,325 km total distance traveled
+- Median flight: 34 minutes, 70 km
+- Most active: N228LA (715 flights), September (771 flights)
+
+**Next: Phase 2 - Spatial Analysis**
 - [ ] Spatial join: points → H3 hex (res 8-9) + LAPD divisions
-- [ ] First aggregations: time_overhead_s per hex/division
-
-**Deliverable**: Full year 2025 (~5,130 API calls)
+- [ ] Aggregate by hex/division/time: time_overhead_s, passes, unique_tails
+- [ ] First visualizations: H3 heat layers
 
 ### Phase 2 — continuous capture
 - **Daily scheduled job** (2am local): fetch yesterday's flights for all 18 helicopters

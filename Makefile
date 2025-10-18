@@ -7,13 +7,20 @@ help:
 	@echo "Setup:"
 	@echo "  make setup           Install dependencies"
 	@echo "  make aircraft        Refresh FAA aircraft master"
-	@echo "  make boundaries      Fetch LAPD geographic boundaries"
+	@echo "  make boundaries      Fetch all geographic boundaries"
+	@echo "  make boundaries-lapd Fetch only LAPD boundaries"
+	@echo "  make hexgrids        Generate H3 hexagon grids"
 	@echo ""
 	@echo "Daily operations:"
 	@echo "  make capture-day     Capture all tails for DATE (default: today)"
 	@echo "  make normalize-day   Normalize raw → points & flights for DATE"
-	@echo "  make aggregate-day   Build H3 and divisions for DATE"
-	@echo "  make qa-day          Run completeness and anomaly checks for DATE"
+	@echo "  make normalize-month Normalize raw → points & flights for MONTH"
+	@echo "  make normalize-all   Normalize all available data"
+	@echo "  make aggregate-month Build H3 and divisions for MONTH"
+	@echo "  make aggregate-h3    Build only H3 aggregates for MONTH"
+	@echo "  make aggregate-divisions Build only division aggregates for MONTH"
+	@echo "  make qa-month        Run QA checks for MONTH"
+	@echo "  make qa-summary      Run QA summary across all data"
 	@echo ""
 	@echo "Backfill:"
 	@echo "  make backfill RANGE=2023-01-01..2023-03-31"
@@ -44,10 +51,20 @@ aircraft:
 	rm /tmp/ReleasableAircraft.zip
 	@echo "✓ Aircraft master updated"
 
-# Fetch LAPD geographic boundaries (one-time setup)
+# Fetch all geographic boundaries (one-time setup)
 boundaries:
-	python scripts/fetch_lapd_boundaries.py --out data/reference/
+	python scripts/fetch_boundaries.py --out data/reference/
+	@echo "✓ All boundaries fetched"
+
+# Fetch only LAPD boundaries
+boundaries-lapd:
+	python scripts/fetch_boundaries.py --out data/reference/ --only lapd
 	@echo "✓ LAPD boundaries fetched"
+
+# Generate H3 hexagon grids
+hexgrids:
+	python scripts/make_h3_grids.py --boundaries data/reference/ --out data/reference/
+	@echo "✓ H3 grids generated"
 
 # Capture flights for a specific date (default: today)
 DATE ?= $(shell date +%Y-%m-%d)
@@ -59,20 +76,45 @@ capture-day:
 # Normalize raw data to points and flights
 normalize-day:
 	@echo "Normalizing data for $(DATE)..."
-	@echo "TODO: Implement jobs/normalize/normalize_day.py"
-	# python jobs/normalize/normalize_day.py --date $(DATE)
+	python jobs/normalize/normalize_flights.py --date $(DATE)
+
+# Normalize entire month
+MONTH ?= $(shell date +%Y-%m)
+normalize-month:
+	@echo "Normalizing data for $(MONTH)..."
+	python jobs/normalize/normalize_flights.py --month $(MONTH)
+
+# Normalize all available data
+normalize-all:
+	@echo "Normalizing all data..."
+	python jobs/normalize/normalize_flights.py --all
 
 # Build H3 and division aggregates
-aggregate-day:
-	@echo "Building aggregates for $(DATE)..."
-	@echo "TODO: Implement jobs/aggregate/aggregate_day.py"
-	# python jobs/aggregate/aggregate_day.py --date $(DATE)
+aggregate-month:
+	@echo "Building aggregates for $(MONTH)..."
+	python jobs/aggregate/spatial_join.py --month $(MONTH) --resolution 7 --divisions
+	@echo "✓ Aggregates complete for $(MONTH)"
+
+# Build only H3 aggregates
+aggregate-h3:
+	@echo "Building H3 aggregates for $(MONTH)..."
+	python jobs/aggregate/spatial_join.py --month $(MONTH) --resolution 7
+	@echo "✓ H3 aggregates complete"
+
+# Build only division aggregates
+aggregate-divisions:
+	@echo "Building division aggregates for $(MONTH)..."
+	python jobs/aggregate/spatial_join.py --month $(MONTH) --divisions
+	@echo "✓ Division aggregates complete"
 
 # QA checks
-qa-day:
-	@echo "Running QA for $(DATE)..."
-	@echo "TODO: Implement jobs/qa/qa_day.py"
-	# python jobs/qa/qa_day.py --date $(DATE)
+qa-month:
+	@echo "Running QA for $(MONTH)..."
+	python jobs/normalize/qa_flights.py --month $(MONTH)
+
+qa-summary:
+	@echo "Running QA summary..."
+	python jobs/normalize/qa_flights.py --summary
 
 # Backfill historical data
 RANGE ?= 2023-01-01..2023-12-31

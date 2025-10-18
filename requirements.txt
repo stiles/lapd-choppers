@@ -29,8 +29,8 @@ pytz>=2023.3
 # CLI & utilities
 tqdm>=4.66.0  # Progress bars
 
-# Optional: for QA notebooks
-# jupyter>=1.0.0
-# matplotlib>=3.7.0
-# altair>=5.0.0
+# For QA notebooks
+jupyterlab>=4.4.0
+matplotlib>=3.7.0
+altair>=5.0.0
 
