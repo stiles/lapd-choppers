@@ -172,6 +172,19 @@ def create_choropleth(
         legend=False
     )
 
+    # Center the map within axes with symmetric padding
+    bounds = gdf_plot.total_bounds  # [minx, miny, maxx, maxy]
+    minx, miny, maxx, maxy = bounds
+    x_range = maxx - minx
+    y_range = maxy - miny
+    pad_x = x_range * 0.06
+    pad_y = y_range * 0.06
+    x_mid = (minx + maxx) / 2.0
+    y_mid = (miny + maxy) / 2.0
+    ax.set_xlim(x_mid - (x_range / 2.0) - pad_x, x_mid + (x_range / 2.0) + pad_x)
+    ax.set_ylim(y_mid - (y_range / 2.0) - pad_y, y_mid + (y_range / 2.0) + pad_y)
+    ax.set_anchor('C')
+
     # --- TEXT AND LEGEND ---
 
     # Add legend on left side, below subtitle
