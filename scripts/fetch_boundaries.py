@@ -69,6 +69,29 @@ BOUNDARIES = {
 }
 
 
+def calculate_area_sqmi(gdf):
+    """
+    Calculate area in square miles for each feature.
+    
+    Uses Web Mercator (EPSG:3857) for area calculation, which is
+    accurate enough for LA area analysis.
+    
+    Args:
+        gdf: GeoDataFrame in EPSG:4326
+    
+    Returns:
+        Series with area in square miles
+    """
+    # Project to Web Mercator for area calculation
+    gdf_projected = gdf.to_crs("EPSG:3857")
+    
+    # Calculate area in square meters, convert to square miles
+    # 1 square mile = 2,589,988.11 square meters
+    area_sqmi = gdf_projected.geometry.area / 2589988.11
+    
+    return area_sqmi
+
+
 def fetch_geojson(name, url):
     """
     Fetch boundary from direct GeoJSON URL.
@@ -97,6 +120,10 @@ def fetch_geojson(name, url):
         elif gdf.crs != "EPSG:4326":
             print(f"  Reprojecting from {gdf.crs} to EPSG:4326...")
             gdf = gdf.to_crs("EPSG:4326")
+        
+        # Calculate area in square miles
+        gdf["area_sqmi"] = calculate_area_sqmi(gdf)
+        print(f"  ✓ Calculated area (min: {gdf['area_sqmi'].min():.2f}, max: {gdf['area_sqmi'].max():.2f} sq mi)")
         
         # Add metadata
         gdf["fetched_at"] = datetime.now().isoformat()
@@ -133,6 +160,10 @@ def fetch_arcgis(name, url):
         if gdf.crs != "EPSG:4326":
             print(f"  Reprojecting from {gdf.crs} to EPSG:4326...")
             gdf = gdf.to_crs("EPSG:4326")
+        
+        # Calculate area in square miles
+        gdf["area_sqmi"] = calculate_area_sqmi(gdf)
+        print(f"  ✓ Calculated area (min: {gdf['area_sqmi'].min():.2f}, max: {gdf['area_sqmi'].max():.2f} sq mi)")
         
         # Add metadata
         gdf["fetched_at"] = datetime.now().isoformat()

@@ -1,4 +1,4 @@
-.PHONY: help aircraft capture-day normalize-day aggregate-day qa-day backfill clean setup
+.PHONY: help aircraft capture-day normalize-day aggregate-day qa-day backfill clean setup visualize
 
 # Default target
 help:
@@ -27,10 +27,12 @@ help:
 	@echo ""
 	@echo "Utilities:"
 	@echo "  make clean           Remove temporary files"
+	@echo "  make visualize       Generate choropleth maps for YEAR (default: 2025)"
 	@echo ""
 	@echo "Examples:"
 	@echo "  make capture-day DATE=2024-06-30"
 	@echo "  make backfill RANGE=2023-01-01..2023-12-31"
+	@echo "  make visualize YEAR=2025"
 
 # Installation and setup
 setup:
@@ -89,11 +91,17 @@ normalize-all:
 	@echo "Normalizing all data..."
 	python jobs/normalize/normalize_flights.py --all
 
-# Build H3 and division aggregates
+# Build all aggregates (Parquet only)
 aggregate-month:
 	@echo "Building aggregates for $(MONTH)..."
-	python jobs/aggregate/spatial_join.py --month $(MONTH) --resolution 7 --divisions
+	python jobs/aggregate/spatial_join.py --month $(MONTH) --resolution 7 --divisions --reporting-districts --neighborhoods
 	@echo "✓ Aggregates complete for $(MONTH)"
+
+# Build all aggregates with GeoJSON export (for QGIS)
+aggregate-month-geo:
+	@echo "Building aggregates for $(MONTH) with GeoJSON export..."
+	python jobs/aggregate/spatial_join.py --month $(MONTH) --resolution 7 --divisions --reporting-districts --neighborhoods --geojson
+	@echo "✓ Aggregates complete for $(MONTH) (Parquet + GeoJSON)"
 
 # Build only H3 aggregates
 aggregate-h3:
@@ -101,11 +109,48 @@ aggregate-h3:
 	python jobs/aggregate/spatial_join.py --month $(MONTH) --resolution 7
 	@echo "✓ H3 aggregates complete"
 
+# Build only H3 aggregates with GeoJSON
+aggregate-h3-geo:
+	@echo "Building H3 aggregates for $(MONTH) with GeoJSON export..."
+	python jobs/aggregate/spatial_join.py --month $(MONTH) --resolution 7 --geojson
+	@echo "✓ H3 aggregates complete (Parquet + GeoJSON)"
+
 # Build only division aggregates
 aggregate-divisions:
 	@echo "Building division aggregates for $(MONTH)..."
 	python jobs/aggregate/spatial_join.py --month $(MONTH) --divisions
 	@echo "✓ Division aggregates complete"
+
+# Build only division aggregates with GeoJSON
+aggregate-divisions-geo:
+	@echo "Building division aggregates for $(MONTH) with GeoJSON export..."
+	python jobs/aggregate/spatial_join.py --month $(MONTH) --divisions --geojson
+	@echo "✓ Division aggregates complete (Parquet + GeoJSON)"
+
+# Build only reporting district aggregates
+aggregate-reporting-districts:
+	@echo "Building reporting district aggregates for $(MONTH)..."
+	python jobs/aggregate/spatial_join.py --month $(MONTH) --reporting-districts
+	@echo "✓ Reporting district aggregates complete"
+
+# Build only reporting district aggregates with GeoJSON
+aggregate-reporting-districts-geo:
+	@echo "Building reporting district aggregates for $(MONTH) with GeoJSON export..."
+	python jobs/aggregate/spatial_join.py --month $(MONTH) --reporting-districts --geojson
+	@echo "✓ Reporting district aggregates complete (Parquet + GeoJSON)"
+
+# Build year-level aggregates (all months combined)
+YEAR ?= $(shell date +%Y)
+aggregate-year:
+	@echo "Building year aggregates for $(YEAR)..."
+	python jobs/aggregate/spatial_join.py --year $(YEAR) --resolution 7 --divisions --reporting-districts --neighborhoods
+	@echo "✓ Year aggregates complete for $(YEAR)"
+
+# Build year-level aggregates with GeoJSON export
+aggregate-year-geo:
+	@echo "Building year aggregates for $(YEAR) with GeoJSON export..."
+	python jobs/aggregate/spatial_join.py --year $(YEAR) --resolution 7 --divisions --reporting-districts --neighborhoods --geojson
+	@echo "✓ Year aggregates complete for $(YEAR) (Parquet + GeoJSON)"
 
 # QA checks
 qa-month:
@@ -134,4 +179,15 @@ clean:
 # Full pipeline for a single day
 run-day: capture-day normalize-day aggregate-day qa-day
 	@echo "✓ Pipeline complete for $(DATE)"
+
+# Visualizations
+YEAR ?= 2025
+PALETTE ?= YlOrRd
+visualize:
+	@echo "Generating choropleth maps for $(YEAR) with $(PALETTE) palette..."
+	python scripts/plot_aggregates.py --year $(YEAR) --palette $(PALETTE)
+
+visualize-layer:
+	@echo "Generating map for $(LAYER) ($(YEAR)) with $(PALETTE) palette..."
+	python scripts/plot_aggregates.py --year $(YEAR) --layer $(LAYER) --palette $(PALETTE)
 

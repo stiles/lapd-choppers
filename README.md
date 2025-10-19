@@ -50,6 +50,85 @@ make qa-month MONTH=2025-09
 
 Normalized data goes to: `data/processed/points/{year}/{month}/` and `data/processed/flights/{year}/{month}/`
 
+### Aggregate & analyze
+
+```bash
+# Monthly aggregates (H3 + divisions + reporting districts + neighborhoods)
+make aggregate-month MONTH=2025-09
+make aggregate-month-geo MONTH=2025-09             # With GeoJSON export
+
+# Year-level aggregates (all months combined)
+make aggregate-year YEAR=2025
+make aggregate-year-geo YEAR=2025                  # With GeoJSON export
+
+# Individual aggregate types (monthly):
+make aggregate-h3 MONTH=2025-09                    # H3 hexagons only
+make aggregate-divisions MONTH=2025-09             # LAPD divisions only
+make aggregate-reporting-districts MONTH=2025-09   # Reporting districts only
+
+# With GeoJSON export:
+make aggregate-h3-geo MONTH=2025-09
+make aggregate-divisions-geo MONTH=2025-09
+make aggregate-reporting-districts-geo MONTH=2025-09
+```
+
+**Geographic layers:**
+- **H3 hexagons** (~1 mile): Uniform grid, best for spatial analysis
+- **LAPD divisions** (21): Official police boundaries
+- **Reporting districts** (1,134): Fine-grained police zones (excludes RD 119)
+- **LA City neighborhoods** (114): **Most relatable for residents**
+
+**Output formats:**
+- **Parquet** (default): Compact, fast queries, no geometries (17-51 KB)
+- **GeoJSON** (with `--geojson` flag): Includes geometries for QGIS (160 KB - 4.8 MB)
+
+**Time periods:**
+- **Monthly**: `data/aggregates/{type}/{year}/{month}/` - Single month statistics
+- **Yearly**: `data/aggregates/{type}/{year}/` - All months combined
+
+**Metrics included:**
+- Raw counts: total hours, flights, points, days with activity
+- Medians: altitude, ground speed
+- **Normalized**: hours per sq mi, flights per sq mi (for divisions & reporting districts)
+- Area: square miles for each geographic unit
+
+**Heliport filter:**
+By default, all points in LAPD Reporting District 119 (which contains the Air Support Division heliport at 555 Ramirez St) are excluded. This district is primarily industrial/warehouse area, and activity is dominated by heliport operations (takeoffs, landings, maintenance). This removes ~1.4% of points. Use `--no-heliport-filter` to include RD 119.
+
+### Visualize patterns
+
+```bash
+# Generate all choropleth maps for a year (default: YlOrRd palette)
+make visualize YEAR=2025
+
+# Generate with specific ColorBrewer palette
+make visualize YEAR=2025 PALETTE=Reds
+make visualize YEAR=2025 PALETTE=Oranges
+make visualize YEAR=2025 PALETTE=Blues
+
+# Generate map for specific layer
+make visualize-layer YEAR=2025 LAYER=neighborhoods
+make visualize-layer YEAR=2025 LAYER=neighborhoods PALETTE=Blues
+make visualize-layer YEAR=2025 LAYER=divisions
+make visualize-layer YEAR=2025 LAYER=reporting_districts
+make visualize-layer YEAR=2025 LAYER=h3
+```
+
+**Features:**
+- Natural breaks (Jenks) classification for optimal class separation
+- ColorBrewer palettes: `YlOrRd` (default), `Reds`, `Oranges`, `Blues`
+- Roboto font throughout (bold headlines, regular body, lighter source notes)
+- High-resolution PNG output (300 DPI)
+- Legend positioned on left side to avoid obscuring geography
+
+**Output files** (saved to `visuals/`):
+- `neighborhoods_intensity_{year}.png` - LA City neighborhoods (114)
+- `divisions_intensity_{year}.png` - LAPD divisions (21)
+- `reporting_districts_intensity_{year}.png` - Reporting districts (1,134)
+- `h3_intensity_{year}.png` - H3 hexagonal grid (226 city, 1,180 county)
+
+Files with non-default palettes include palette name: `neighborhoods_intensity_2025_blues.png`
+
 ## Project structure
 
 ```
@@ -57,17 +136,18 @@ lapd-choppers/
 ├── data/
 │   ├── raw/                 # Raw pulls by day and by tail (gitignored)
 │   ├── processed/           # Normalized parquet (gitignored)
-│   ├── aggregates/          # H3 and division rollups (gitignored)
-│   └── reference/           # Aircraft master (version controlled)
+│   ├── aggregates/          # H3, divisions, districts, neighborhoods (gitignored)
+│   └── reference/           # Aircraft master, boundaries (version controlled)
 ├── jobs/
 │   ├── capture/             # FlightRadar24 collectors
 │   ├── normalize/           # raw → points / flights
-│   └── aggregate/           # points → H3/divisions
-├── scripts/                 # Small CLIs
-│   └── build_aircraft_master.py
+│   └── aggregate/           # points → geographic aggregations
+├── scripts/                 # Small CLIs (boundaries, aircraft master, etc.)
+├── visuals/                 # Generated choropleth maps (gitignored)
 ├── notebooks/               # Ad hoc QA only
 ├── requirements.txt
-└── PLANNING.md              # Full architecture & roadmap
+├── PLANNING.md              # Full architecture & roadmap
+└── REPORTING.md             # Story ideas & findings (gitignored)
 ```
 
 ## Data sources
@@ -84,34 +164,6 @@ lapd-choppers/
 
 The aircraft master maintains the canonical mapping between these IDs.
 
-## Status
-
-**✅ Phase 1 Complete: Capture & Normalization**
-
-**Captured (2025):**
-- Jan 1 - Oct 12: 285 days
-- 4,760 individual flights
-- 6.35 million track points
-
-**Normalized:**
-- ✅ Points table: 6.35M time-series position records
-- ✅ Flights table: 4,760 flight summaries with stats
-- ✅ Partitioned by year/month (Parquet format)
-- ✅ QA checks: completeness, anomalies, statistics
-
-**Key insights:**
-- 15 of 18 helicopters actively tracked
-- 6,658 hours of total flight time
-- 642,325 km total distance traveled
-- Median flight: 34 minutes, 70 km
-- Most active month: September (771 flights)
-- Most active helicopter: N228LA (715 flights)
-
-**Next: Phase 2 - Spatial Analysis**
-- Spatial joins (H3 hex + LAPD divisions)
-- Aggregate by hex/division/time period
-- Heat maps and visualizations
-
 ## Storage Design
 
 **Economical capture strategy:**
@@ -125,34 +177,65 @@ The aircraft master maintains the canonical mapping between these IDs.
 data/
   raw/
     flights/{icao24}/{YYYY-MM-DD}/
-      flight_{flight_id}.json          # Flight metadata
-      flight_{flight_id}_tracks.json   # Position time-series
+      flight_{flight_id}.json                # Flight metadata
+      flight_{flight_id}_tracks.json         # Position time-series
   processed/
-    points/{year}/{month}/             # Normalized time-series (parquet)
-    flights/{year}/{month}/            # Per-flight summaries (parquet)
+    points/{year}/{month}/                   # Normalized time-series (parquet)
+    flights/{year}/{month}/                  # Per-flight summaries (parquet)
   aggregates/
-    h3/{year}/{month}/                 # Hex-level rollups
-    divisions/{year}/{month}/          # Division-level rollups
+    h3/{year}/{month}/                       # Hex-level rollups (parquet + geojson)
+    divisions/{year}/{month}/                # Division-level rollups (parquet + geojson)
+    reporting_districts/{year}/{month}/      # District-level rollups (parquet + geojson)
+    neighborhoods/{year}/{month}/            # Neighborhood-level rollups (parquet + geojson)
   reference/
-    aircraft_master.json               # 18 LAPD helicopters
-    lapd_divisions.geojson             # Spatial boundaries
+    aircraft_master.json                     # 18 LAPD helicopters
+    lapd_divisions.geojson                   # 21 LAPD divisions
+    lapd_bureaus.geojson                     # 4 LAPD bureaus
+    lapd_reporting_districts.geojson         # 1,191 reporting districts
+    la_city_boundary.geojson                 # LA City boundary
+    la_county_boundary.geojson               # LA County boundary
+    la_city_boundary_h3_res7.geojson         # H3 hexagon grid (city)
+    la_county_boundary_h3_res7.geojson       # H3 hexagon grid (county)
 logs/
-  capture/{YYYY-MM-DD}.jsonl           # API usage tracking
+  capture/{YYYY-MM-DD}.jsonl                 # API usage tracking
 ```
 
 ## Reference Data
 
 Stored in `data/reference/` (version controlled):
 
+**Aircraft:**
 - **aircraft_master.json** - 18 LAPD helicopters with N-numbers and icao24 codes
+
+**LAPD Boundaries:**
 - **lapd_divisions.geojson** - 21 LAPD patrol divisions
 - **lapd_bureaus.geojson** - 4 LAPD bureaus
 - **lapd_reporting_districts.geojson** - 1,191 reporting districts
 
-To refresh (rare):
+**Geographic Boundaries:**
+- **la_city_boundary.geojson** - LA City boundary
+- **la_county_boundary.geojson** - LA County boundary
+- **la_city_neighborhoods.geojson** - 114 LA City neighborhoods (used for aggregation)
+- **la_county_neighborhoods.geojson** - LA County neighborhoods and cities
+
+**H3 Hexagon Grids:**
+- **la_city_boundary_h3_res7.geojson** - ~1 mile resolution (226 hexagons)
+- **la_county_boundary_h3_res7.geojson** - ~1 mile resolution (1,180 hexagons)
+
+**Note:** All boundaries include `area_sqmi` field for normalization. Area is calculated automatically when boundaries are fetched.
+
+To refresh:
 ```bash
-python scripts/convert_archive_aircraft.py          # Aircraft master
-python scripts/fetch_lapd_boundaries.py --out data/reference/  # Boundaries
+# Fetch all boundaries
+make boundaries
+
+# Or fetch specific types:
+make boundaries-lapd     # LAPD divisions, bureaus, reporting districts
+python scripts/fetch_boundaries.py --only city    # Just city boundary
+python scripts/fetch_boundaries.py --only county  # Just county boundaries
+
+# Generate H3 grids
+make hexgrids
 ```
 
 ## License
