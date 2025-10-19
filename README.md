@@ -1,10 +1,10 @@
-# LAPD Helicopters Archive
+# LAPD Choppers
 
-A durable archive of LAPD helicopter flights using FlightRadar24 data.
+Tools for tracking LAPD helicopter flights using FlightRadar24 data.
 
 ## Quick Start
 
-### Setup (one-time)
+### Setup
 
 ```bash
 # Install dependencies
