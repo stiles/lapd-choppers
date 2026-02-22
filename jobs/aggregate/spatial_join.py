@@ -543,7 +543,7 @@ def aggregate_divisions(points_with_div: gpd.GeoDataFrame) -> pd.DataFrame:
         print(f"  ✓ Calculated normalized metrics (per square mile)")
     
     # Sort by time overhead descending
-    div_agg = div_agg.sort_values("time_overhead_hr", ascending=False)
+    div_agg = div_agg.sort_values("time_overhead_hr_per_sqmi", ascending=False)
     
     print(f"  ✓ Aggregated {len(div_agg)} divisions")
     print(f"  Total time overhead: {div_agg['time_overhead_hr'].sum():.1f} hours")
@@ -621,7 +621,7 @@ def aggregate_reporting_districts(points_with_rd: gpd.GeoDataFrame) -> pd.DataFr
         print(f"  ✓ Calculated normalized metrics (per square mile)")
     
     # Sort by time overhead descending
-    rd_agg = rd_agg.sort_values("time_overhead_hr", ascending=False)
+    rd_agg = rd_agg.sort_values("time_overhead_hr_per_sqmi", ascending=False)
     
     print(f"  ✓ Aggregated {len(rd_agg)} reporting districts")
     print(f"  Total time overhead: {rd_agg['time_overhead_hr'].sum():.1f} hours")
@@ -732,7 +732,7 @@ def aggregate_neighborhoods(points_with_hood: gpd.GeoDataFrame) -> pd.DataFrame:
         print(f"  ✓ Calculated normalized metrics (per square mile)")
     
     # Sort by time overhead descending
-    hood_agg = hood_agg.sort_values("time_overhead_hr", ascending=False)
+    hood_agg = hood_agg.sort_values("time_overhead_hr_per_sqmi", ascending=False)
     
     print(f"  ✓ Aggregated {len(hood_agg)} neighborhoods")
     print(f"  Total time overhead: {hood_agg['time_overhead_hr'].sum():.1f} hours")
@@ -976,8 +976,8 @@ def main():
                 print(f"  ✓ Saved {len(hood_gdf)} neighborhoods (GeoJSON)")
             
             # Print top 10 neighborhoods
-            print(f"\nTop 10 neighborhoods by time overhead:")
-            print(hood_agg[["neighborhood", "time_overhead_hr", "unique_flights", "area_sqmi"]].head(10).to_string(index=False))
+            print(f"\nTop 10 neighborhoods by time overhead per square mile:")
+            print(hood_agg[["neighborhood", "time_overhead_hr", "unique_flights", "area_sqmi", "time_overhead_hr_per_sqmi", "flights_per_sqmi"]].head(10).to_string(index=False))
         
         print("\n✓ Spatial join complete!")
     

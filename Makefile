@@ -6,6 +6,7 @@ help:
 	@echo ""
 	@echo "Setup:"
 	@echo "  make setup           Install dependencies"
+	@echo "  make hangar-update   Update FAA registry via Hangarbay"
 	@echo "  make aircraft        Refresh FAA aircraft master"
 	@echo "  make boundaries      Fetch all geographic boundaries"
 	@echo "  make boundaries-lapd Fetch only LAPD boundaries"
@@ -41,6 +42,12 @@ setup:
 	mkdir -p jobs/{capture,normalize,aggregate}
 	mkdir -p logs
 	@echo "✓ Setup complete. Set FLIGHTRADAR_API_KEY environment variable."
+
+# Update FAA registry via Hangarbay (downloads to ~/.hangarbay/data)
+hangar-update:
+	@echo "Updating FAA aircraft registry via Hangarbay..."
+	hangar update
+	@echo "✓ Hangarbay data updated"
 
 # Refresh FAA aircraft master
 aircraft:

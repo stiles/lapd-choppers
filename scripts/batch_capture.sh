@@ -4,13 +4,38 @@
 
 set -e
 
+# Compute today/yesterday in a cross-platform way (GNU/BSD)
+TODAY=$(date "+%Y-%m-%d")
+YESTERDAY=$(date -I -d "yesterday" 2>/dev/null || date -v-1d "+%Y-%m-%d")
+
+# Args (default END to yesterday to avoid future dates)
 START_DATE=${1:-2025-01-01}
-END_DATE=${2:-2025-10-12}
+END_DATE_INPUT=${2:-$YESTERDAY}
+
+# Clamp end to most recent completed day (yesterday)
+if [[ "$END_DATE_INPUT" > "$YESTERDAY" ]]; then
+    EFFECTIVE_END="$YESTERDAY"
+else
+    EFFECTIVE_END="$END_DATE_INPUT"
+fi
+
+# If start is after effective end, nothing to do
+if [[ "$START_DATE" > "$EFFECTIVE_END" ]]; then
+    echo "========================================"
+    echo "LAPD Helicopters - Batch Capture"
+    echo "========================================"
+    echo "Requested range: $START_DATE to $END_DATE_INPUT"
+    echo "Most recent completed date: $YESTERDAY"
+    echo ""
+    echo "Nothing to capture: start date is after most recent completed date."
+    exit 0
+fi
 
 echo "========================================"
 echo "LAPD Helicopters - Batch Capture"
 echo "========================================"
-echo "Date range: $START_DATE to $END_DATE"
+echo "Requested range: $START_DATE to $END_DATE_INPUT"
+echo "Effective end date: $EFFECTIVE_END (most recent completed day)"
 echo ""
 
 # Activate venv
@@ -18,7 +43,7 @@ source .venv/bin/activate
 
 # Generate date range
 current=$START_DATE
-end=$END_DATE
+end=$EFFECTIVE_END
 
 total=0
 captured=0
@@ -27,12 +52,24 @@ skipped=0
 while [ "$current" != $(date -I -d "$end + 1 day" 2>/dev/null || date -j -v+1d -f "%Y-%m-%d" "$end" "+%Y-%m-%d") ]; do
     total=$((total + 1))
     
-    # Check if already captured (log exists with overall summary)
-    if [ -f "logs/capture/$current.jsonl" ] && grep -q '"overall"' "logs/capture/$current.jsonl" 2>/dev/null; then
+    LOG_FILE="logs/capture/$current.jsonl"
+    # Determine if raw data exists for this date (any tail with this date directory)
+    if find data/raw/flights -type d -mindepth 2 -maxdepth 2 -name "$current" | grep -q . 2>/dev/null; then
+        HAS_DATA=1
+    else
+        HAS_DATA=0
+    fi
+    
+    # Skip only if both a completed log exists AND raw data exists.
+    if [ -f "$LOG_FILE" ] && grep -q '"overall"' "$LOG_FILE" 2>/dev/null && [ "$HAS_DATA" -eq 1 ]; then
         echo "[$total] $current - SKIP (already captured)"
         skipped=$((skipped + 1))
     else
-        echo "[$total] $current - CAPTURING..."
+        if [ -f "$LOG_FILE" ] && grep -q '"overall"' "$LOG_FILE" 2>/dev/null && [ "$HAS_DATA" -eq 0 ]; then
+            echo "[$total] $current - CAPTURING... (stale log found; no raw data)"
+        else
+            echo "[$total] $current - CAPTURING..."
+        fi
         python jobs/capture/capture_flights.py --date "$current"
         captured=$((captured + 1))
         
