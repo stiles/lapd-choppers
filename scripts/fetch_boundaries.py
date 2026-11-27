@@ -69,27 +69,27 @@ BOUNDARIES = {
 }
 
 
+# Equal-area projection for area calculations: NAD83 / California Albers.
+# Don't measure area in Web Mercator (EPSG:3857); it overstates area by
+# about 46% at LA's latitude.
+AREA_CRS = "EPSG:3310"
+SQ_METERS_PER_SQ_MILE = 2589988.11
+
+
 def calculate_area_sqmi(gdf):
     """
     Calculate area in square miles for each feature.
-    
-    Uses Web Mercator (EPSG:3857) for area calculation, which is
-    accurate enough for LA area analysis.
-    
+
+    Projects to California Albers (EPSG:3310), an equal-area projection,
+    before measuring.
+
     Args:
-        gdf: GeoDataFrame in EPSG:4326
-    
+        gdf: GeoDataFrame in any CRS
+
     Returns:
         Series with area in square miles
     """
-    # Project to Web Mercator for area calculation
-    gdf_projected = gdf.to_crs("EPSG:3857")
-    
-    # Calculate area in square meters, convert to square miles
-    # 1 square mile = 2,589,988.11 square meters
-    area_sqmi = gdf_projected.geometry.area / 2589988.11
-    
-    return area_sqmi
+    return gdf.to_crs(AREA_CRS).geometry.area / SQ_METERS_PER_SQ_MILE
 
 
 def fetch_geojson(name, url):
@@ -297,7 +297,7 @@ def main():
         gdf.to_file(output_path, driver="GeoJSON")
         
         # Calculate total area for summary
-        area_km2 = gdf.to_crs("EPSG:3857").area.sum() / 1_000_000  # Convert to km²
+        area_km2 = gdf.to_crs(AREA_CRS).area.sum() / 1_000_000  # Convert to km²
         
         outputs.append((name, output_path, len(gdf), area_km2))
     

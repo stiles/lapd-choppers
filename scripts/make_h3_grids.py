@@ -98,8 +98,9 @@ def create_h3_grid(boundary_gdf, resolution=7):
     
     gdf = gpd.GeoDataFrame(hex_records, crs="EPSG:4326")
     
-    # Add area in km²
-    gdf["area_km2"] = gdf.to_crs("EPSG:3857").area / 1_000_000
+    # Add area in km², measured in California Albers (EPSG:3310), an
+    # equal-area projection. Web Mercator overstates area by about 46% here.
+    gdf["area_km2"] = gdf.to_crs("EPSG:3310").area / 1_000_000
     
     return gdf
 
