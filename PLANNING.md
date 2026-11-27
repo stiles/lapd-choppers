@@ -1,5 +1,79 @@
 # LAPD helicopter archive — PLANNING.md
 
+## Status and cleanup plan (Nov. 27, 2026)
+
+Created using Anthropic Claude. Review and verify before relying on it or sharing it.
+
+This section is the current plan. Everything below it is the original October 2025 plan, kept for reference; its phase statuses are out of date.
+
+### Where things stand
+
+| Stage | Covers | Notes |
+|---|---|---|
+| Raw capture | Jan. 1, 2024 to Nov. 25, 2026 | Missing July 5–11, 2026. Stray Jan. 1, 2023 folders. Run by hand with `scripts/batch_capture.sh`; nothing is scheduled |
+| Normalized parquet | Jan. 1, 2024 to April 2, 2026 | Backlog from April 3, 2026 |
+| Aggregates | 2025 only, built Oct. 19, 2025 | Cover January to mid-October 2025 and use the old, inflated areas |
+| Maps in `visuals/` | 2025, built Oct. 19, 2025 | Same caveats as the aggregates |
+| Aircraft master | Built Oct. 11, 2025 | 18 tails; N661PD has no flights in the archive |
+
+Done on Nov. 27, 2026: areas are measured in California Albers (EPSG:3310) instead of Web Mercator, and the stored areas in `data/reference/` are recomputed (commit `444be26`, branch `fix-area-projection`). Web Mercator overstated area by about 46%, so per-square-mile rates computed before the fix are about 31% too low. Ratios between areas are nearly unaffected.
+
+### Moving to another machine
+
+Git carries only code and `data/reference/`. Copy these by hand, since they are gitignored:
+
+- `data/raw/` (8.9 GB), `data/processed/` (356 MB), `data/aggregates/`
+- `logs/`: `batch_capture.sh` skips a date only when both the capture log and the raw folder exist, so without the logs it re-fetches and spends API credits
+- `REPORTING.md`, `visuals/`, `notebooks/testing.ipynb`
+- The three `*_COMPLETE.md` files and `batch_capture_resume.log`, if wanted
+
+Don't copy `.venv/` or `notebooks/.venv/`; rebuild with `uv venv && uv pip install -r requirements.txt`. On the new machine, set `FLIGHTRADAR_API_KEY` and run `make hangar-update`, because the Hangarbay registry lives in `~/.hangarbay`, outside the repo.
+
+### Plan
+
+1. **Re-run 2025 with correct areas.**
+   - [ ] Merge `fix-area-projection`
+   - [ ] Copy `data/aggregates/` aside to keep the October 2025 snapshot
+   - [ ] `make aggregate-year-geo YEAR=2025` and `make visualize YEAR=2025`
+   - [ ] Update the per-square-mile figures and the methodology note in `REPORTING.md`
+   - [ ] Re-upload the reference files to stilesdata.com; the hosted copies have the old areas
+2. **Close the data gaps.**
+   - [ ] Capture July 5–11, 2026
+   - [ ] Delete the stray `2023-01-01` folders and log
+   - [ ] Normalize April 3, 2026 onward
+   - [ ] Build 2024 and 2026 aggregates
+3. **Refresh the fleet list.**
+   - [ ] Rebuild the aircraft master against the current FAA registry
+   - [ ] Decide how to handle N661PD and any tails added or retired since October 2025; keep retired tails for history
+4. **Explain the 2026 volume jump** before any year-over-year claim. Raw track files: 4,460 for 2024, 7,944 for 2025, 10,271 for 2026 through Nov. 25.
+   - [ ] Chart flights and hours per tail per month to separate more flying from better FR24 coverage
+5. **Review the method in `jobs/aggregate/spatial_join.py`.**
+   - [ ] Filter the reporting district layer to LAPD explicitly. It includes 57 other agencies' areas (`agency == "OT"`), such as sheriff's stations, Long Beach and Simi Valley
+   - [ ] Compute `time_delta` before dropping points outside a layer. Today a flight that leaves and re-enters an area is credited up to 60 seconds for the gap
+   - [ ] Revisit the 60-second cap and the 4-second default for a flight's first point
+6. **Refactor the aggregator.** The join-and-aggregate block is repeated for hexes, divisions, reporting districts and neighborhoods.
+   - [ ] One function parameterized by layer, so method fixes land once
+7. **Make the pipeline real.**
+   - [ ] Replace the `capture-day` and `backfill` stubs in the Makefile
+   - [ ] Add `aggregate-day` and `qa-day`, or drop `run-day`, which depends on them
+   - [ ] Add `make daily`: capture, normalize and aggregate for yesterday
+   - [ ] Schedule it with launchd on the machine that holds the raw archive
+8. **Clean house.**
+   - [ ] Move to `pyproject.toml` and `uv sync`
+   - [ ] Remove `notebooks/.venv` (618 MB)
+   - [ ] Delete the `*_COMPLETE.md` files and `jobs/normalize/NORMALIZATION_SUMMARY.md`
+   - [ ] Fix the README's reporting district counts (1,134 after filtering, 1,191 in the source layer)
+   - [ ] Add `area_sqmi` to `la_county_neighborhoods.geojson`, which predates the area calculation
+   - [ ] Stop tracking this file or remove it from `.gitignore`; it is currently both
+9. **Add tests.**
+   - [ ] Area sanity: LAPD divisions total about 478 sq mi
+   - [ ] Normalize on a fixture flight
+   - [ ] Heliport filter drops RD 119 and nothing else
+
+Steps 1 to 4 produce current, trustworthy numbers. Steps 5 and 6 can still change published figures, so do them before quoting anything.
+
+---
+
 ## Guiding principles
 - Build once, run forever. Prefer scheduled jobs over notebooks
 - Keep IDs straight: N-number ↔ FAA unique_id ↔ icao24
