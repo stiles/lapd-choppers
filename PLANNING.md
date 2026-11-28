@@ -12,8 +12,8 @@ This section is the current plan. Everything below it is the original October 20
 |---|---|---|
 | Raw capture | Jan. 1, 2024 to Nov. 25, 2026 | July 5–11, 2026 filled. Run by hand with `scripts/batch_capture.sh`; nothing is scheduled |
 | Normalized parquet | Jan. 1, 2024 to Nov. 25, 2026 | April–Nov 2026 backlog closed Nov. 27 |
-| Aggregates | 2024, 2025, 2026 (through Nov. 25), rebuilt Nov. 27, 2026 | California Albers areas; Oct. 2025 snapshot kept in `data/aggregates_2025_oct19_snapshot/` |
-| Maps in `visuals/` | 2024–2026, rebuilt Nov. 27, 2026 | Match the rebuilt aggregates |
+| Aggregates | 2024, 2025, 2026 (through Nov. 25), rebuilt evening Nov. 27, 2026 | After method fixes (PD-only RDs, time_delta order); California Albers areas; Oct. 2025 snapshot in `data/aggregates_2025_oct19_snapshot/` |
+| Maps in `visuals/` | 2024–2026, rebuilt evening Nov. 27, 2026 | Match the post-method-fix aggregates |
 | Aircraft master | Rebuilt Nov. 27, 2026 via Hangarbay | 17 active + 2 retired (N661PD, N662PD); new N233LA; N661PD still has no flights |
 
 Done on Nov. 27, 2026: areas are measured in California Albers (EPSG:3310) instead of Web Mercator, and the stored areas in `data/reference/` are recomputed (commit `444be26`, branch `fix-area-projection`). Web Mercator overstated area by about 46%, so per-square-mile rates computed before the fix are about 31% too low. Ratios between areas are nearly unaffected.
@@ -27,7 +27,7 @@ Git carries only code and `data/reference/`. Copy these by hand, since they are 
 - `REPORTING.md`, `visuals/`, `notebooks/testing.ipynb`
 - The three `*_COMPLETE.md` files and `batch_capture_resume.log`, if wanted
 
-Don't copy `.venv/` or `notebooks/.venv/`; rebuild with `uv venv && uv pip install -r requirements.txt`. On the new machine, set `FLIGHTRADAR_API_KEY` and run `make hangar-update`, because the Hangarbay registry lives in `~/.hangarbay`, outside the repo.
+Don't copy `.venv/` or `notebooks/.venv/`; rebuild with `uv sync`. On the new machine, set `FLIGHTRADAR_API_KEY` and run `make hangar-update`, because the Hangarbay registry lives in `~/.hangarbay`, outside the repo. Install the daily job with `make install-daily` if this machine holds the raw archive.
 
 ### Plan
 
@@ -52,29 +52,31 @@ Don't copy `.venv/` or `notebooks/.venv/`; rebuild with `uv venv && uv pip insta
 4. **Explain the 2026 volume jump** before any year-over-year claim. Raw track files: 4,460 for 2024, 7,944 for 2025, 10,271 for 2026 through Nov. 25.
    - [ ] Chart flights and hours per tail per month to separate more flying from better FR24 coverage
 5. **Review the method in `jobs/aggregate/spatial_join.py`.**
-   - [ ] Filter the reporting district layer to LAPD explicitly. It includes 57 other agencies' areas (`agency == "OT"`), such as sheriff's stations, Long Beach and Simi Valley
-   - [ ] Compute `time_delta` before dropping points outside a layer. Today a flight that leaves and re-enters an area is credited up to 60 seconds for the gap
-   - [ ] Revisit the 60-second cap and the 4-second default for a flight's first point
+   - [x] Filter the reporting district layer to LAPD explicitly. It includes 56 other agencies' areas (`agency == "OT"`), such as sheriff's stations, Long Beach and Simi Valley
+   - [x] Compute `time_delta` before dropping points outside a layer. Today a flight that leaves and re-enters an area is credited up to 60 seconds for the gap
+   - [x] Revisit the 60-second cap and the 4-second default for a flight's first point
+     - Kept both: 60s caps telemetry dropouts / separate passes; 4s matches typical FR24 sample spacing for a flight's first point. Documented in `spatial_join.py`.
 6. **Refactor the aggregator.** The join-and-aggregate block is repeated for hexes, divisions, reporting districts and neighborhoods.
-   - [ ] One function parameterized by layer, so method fixes land once
+   - [x] One function parameterized by layer, so method fixes land once (`join_and_aggregate`)
 7. **Make the pipeline real.**
-   - [ ] Replace the `capture-day` and `backfill` stubs in the Makefile
-   - [ ] Add `aggregate-day` and `qa-day`, or drop `run-day`, which depends on them
-   - [ ] Add `make daily`: capture, normalize and aggregate for yesterday
-   - [ ] Schedule it with launchd on the machine that holds the raw archive
+   - [x] Replace the `capture-day` and `backfill` stubs in the Makefile
+   - [x] Add `aggregate-day` and `qa-day`, or drop `run-day`, which depends on them
+   - [x] Add `make daily`: capture, normalize and aggregate for yesterday
+   - [x] Schedule it with launchd on the machine that holds the raw archive (`make install-daily`)
 8. **Clean house.**
-   - [ ] Move to `pyproject.toml` and `uv sync`
-   - [ ] Remove `notebooks/.venv` (618 MB)
-   - [ ] Delete the `*_COMPLETE.md` files and `jobs/normalize/NORMALIZATION_SUMMARY.md`
-   - [ ] Fix the README's reporting district counts (1,134 after filtering, 1,191 in the source layer)
-   - [ ] Add `area_sqmi` to `la_county_neighborhoods.geojson`, which predates the area calculation
-   - [ ] Stop tracking this file or remove it from `.gitignore`; it is currently both
+   - [x] Move to `pyproject.toml` and `uv sync`
+   - [x] Remove `notebooks/.venv` (618 MB) — already gone
+   - [x] Delete the `*_COMPLETE.md` files and `jobs/normalize/NORMALIZATION_SUMMARY.md`
+   - [x] Fix the README's reporting district counts (1,134 after filtering, 1,191 in the source layer)
+   - [x] Add `area_sqmi` to `la_county_neighborhoods.geojson`, which predates the area calculation
+   - [x] Stop tracking this file or remove it from `.gitignore`; it is currently both — removed `PLANNING.md` from `.gitignore` (file stays tracked)
 9. **Add tests.**
-   - [ ] Area sanity: LAPD divisions total about 478 sq mi
-   - [ ] Normalize on a fixture flight
-   - [ ] Heliport filter drops RD 119 and nothing else
+   - [x] Area sanity: LAPD divisions total about 478 sq mi
+   - [x] Normalize on a fixture flight
+   - [x] Heliport filter drops RD 119 and nothing else
+   - Also: `tests/test_time_delta.py` covers leave/re-enter gap crediting
 
-Steps 1 to 4 produce current, trustworthy numbers. Steps 5 and 6 can still change published figures, so do them before quoting anything.
+Steps 1 to 3 and 5 to 9 are done. Aggregates and maps were rebuilt evening Nov. 27, 2026 after the method fixes. Step 4 (explain the 2026 volume jump) is still open before year-over-year claims.
 
 ---
 

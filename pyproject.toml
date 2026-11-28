@@ -1,0 +1,36 @@
+[project]
+name = "lapd-choppers"
+version = "0.1.0"
+description = "Tools for tracking LAPD helicopter flights using Flightradar24 data"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pandas>=2.0.0",
+    "numpy>=1.24.0",
+    "pyfr24>=0.1.9",
+    "geopandas>=0.13.0",
+    "shapely>=2.0.0",
+    "pyogrio>=0.7.0",
+    "h3>=3.7.6",
+    "ezesri>=0.3.0",
+    "pyarrow>=13.0.0",
+    "duckdb>=0.9.0",
+    "requests>=2.31.0",
+    "python-dateutil>=2.8.0",
+    "pytz>=2023.3",
+    "tqdm>=4.66.0",
+    "jupyterlab>=4.4.0",
+    "matplotlib>=3.7.0",
+    "altair>=5.0.0",
+    "mapclassify>=2.6.0",
+    "hangarbay>=0.4.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,40 +1,22 @@
-# LAPD Choppers - Data Collection & Analysis
-# Python 3.9+
-
-# Core data manipulation
+# Prefer installing with: uv sync
+# This file mirrors pyproject.toml for plain pip installs.
 pandas>=2.0.0
 numpy>=1.24.0
-
-# FlightRadar24 API client (primary data source)
 pyfr24>=0.1.9
-
-# Geospatial
 geopandas>=0.13.0
 shapely>=2.0.0
-pyogrio>=0.7.0  # Fast geospatial I/O
-h3>=3.7.6  # Hexagonal hierarchical geospatial indexing
-ezesri>=0.3.0  # Fetch ArcGIS REST services
-
-# Storage & queries
-pyarrow>=13.0.0  # Parquet support
-duckdb>=0.9.0  # Fast analytical queries
-
-# HTTP & API
+pyogrio>=0.7.0
+h3>=3.7.6
+ezesri>=0.3.0
+pyarrow>=13.0.0
+duckdb>=0.9.0
 requests>=2.31.0
-
-# Date/time
 python-dateutil>=2.8.0
 pytz>=2023.3
-
-# CLI & utilities
-tqdm>=4.66.0  # Progress bars
-
-# For QA notebooks & visualization
+tqdm>=4.66.0
 jupyterlab>=4.4.0
 matplotlib>=3.7.0
 altair>=5.0.0
-mapclassify>=2.6.0  # Natural breaks classification for choropleth maps
-
-# FAA registry integration
+mapclassify>=2.6.0
 hangarbay>=0.4.0
-
+pytest>=8.0.0

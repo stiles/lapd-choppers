@@ -9,6 +9,7 @@ Checks:
 - Statistics: flights per day, points per flight, etc.
 
 Usage:
+    python jobs/normalize/qa_flights.py --date 2025-01-15
     python jobs/normalize/qa_flights.py --month 2025-01
     python jobs/normalize/qa_flights.py --summary
 """
@@ -27,6 +28,41 @@ PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 POINTS_DIR = PROCESSED_DIR / "points"
 FLIGHTS_DIR = PROCESSED_DIR / "flights"
 REFERENCE_DIR = PROJECT_ROOT / "data" / "reference"
+
+
+def check_date(date_str: str) -> None:
+    """Check that normalized parquet files exist for a single date and print counts."""
+    print(f"\n{'='*60}")
+    print(f"QA CHECK: {date_str}")
+    print(f"{'='*60}")
+
+    year, month, _ = date_str.split("-")
+    points_file = POINTS_DIR / year / month / f"points_{date_str}.parquet"
+    flights_file = FLIGHTS_DIR / year / month / f"flights_{date_str}.parquet"
+
+    ok = True
+    if not points_file.exists():
+        print(f"❌ Missing points file: {points_file}")
+        ok = False
+    else:
+        points_df = pd.read_parquet(points_file)
+        print(f"✓ Points: {len(points_df):,} rows ({points_file.name})")
+
+    if not flights_file.exists():
+        print(f"❌ Missing flights file: {flights_file}")
+        ok = False
+    else:
+        flights_df = pd.read_parquet(flights_file)
+        hours = flights_df["duration_s"].sum() / 3600 if len(flights_df) else 0
+        print(f"✓ Flights: {len(flights_df):,} ({hours:.1f} hours) ({flights_file.name})")
+        if len(flights_df):
+            by_tail = flights_df.groupby("n_number")["flight_id"].count().sort_values(ascending=False)
+            print("\nFlights by tail:")
+            for n_number, count in by_tail.items():
+                print(f"  {n_number}: {count}")
+
+    if not ok:
+        sys.exit(1)
 
 
 def load_aircraft_master():
@@ -261,25 +297,29 @@ def print_summary():
 
 def main():
     parser = argparse.ArgumentParser(description="QA checks for normalized flight data")
+    parser.add_argument("--date", help="Check specific date (YYYY-MM-DD)")
     parser.add_argument("--month", help="Check specific month (YYYY-MM)")
     parser.add_argument("--summary", action="store_true", help="Print overall summary")
     parser.add_argument("--completeness", action="store_true", help="Check completeness")
     parser.add_argument("--anomalies", action="store_true", help="Check anomalies")
-    
+
     args = parser.parse_args()
-    
-    if args.summary:
+
+    if args.date:
+        check_date(args.date)
+
+    elif args.summary:
         print_summary()
-    
+
     elif args.month:
         year, month = map(int, args.month.split("-"))
-        
+
         if args.anomalies or (not args.completeness and not args.anomalies):
             check_completeness(year, month)
-        
+
         if args.completeness or (not args.completeness and not args.anomalies):
             check_anomalies(year, month)
-    
+
     else:
         parser.print_help()
 

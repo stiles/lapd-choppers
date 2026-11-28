@@ -1,0 +1,18 @@
+{
+  "fr24_id": "3fea782c",
+  "flight": null,
+  "callsign": "N230LA",
+  "operating_as": null,
+  "painted_as": null,
+  "type": "AS50",
+  "reg": "N230LA",
+  "orig_icao": "KVNY",
+  "datetime_takeoff": null,
+  "dest_icao": "KVNY",
+  "dest_icao_actual": "KVNY",
+  "datetime_landed": "2026-05-28T18:54:46Z",
+  "hex": "A2097B",
+  "first_seen": "2026-05-28T18:53:12Z",
+  "last_seen": "2026-05-28T18:56:09Z",
+  "flight_ended": true
+}

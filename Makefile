@@ -1,32 +1,38 @@
-.PHONY: help aircraft capture-day normalize-day aggregate-day qa-day backfill clean setup visualize
+.PHONY: help aircraft capture-day normalize-day aggregate-day qa-day backfill clean setup \
+	visualize daily install-daily uninstall-daily test
 
 # Default target
 help:
 	@echo "LAPD Helicopters Archive - Make targets"
 	@echo ""
 	@echo "Setup:"
-	@echo "  make setup           Install dependencies"
+	@echo "  make setup           Install dependencies (uv sync)"
 	@echo "  make hangar-update   Update FAA registry via Hangarbay"
 	@echo "  make aircraft        Refresh FAA aircraft master"
 	@echo "  make boundaries      Fetch all geographic boundaries"
 	@echo "  make boundaries-lapd Fetch only LAPD boundaries"
 	@echo "  make hexgrids        Generate H3 hexagon grids"
+	@echo "  make install-daily   Install launchd job for daily capture"
 	@echo ""
 	@echo "Daily operations:"
 	@echo "  make capture-day     Capture all tails for DATE (default: today)"
 	@echo "  make normalize-day   Normalize raw → points & flights for DATE"
 	@echo "  make normalize-month Normalize raw → points & flights for MONTH"
 	@echo "  make normalize-all   Normalize all available data"
+	@echo "  make aggregate-day   Build H3/divisions/etc for DATE"
 	@echo "  make aggregate-month Build H3 and divisions for MONTH"
 	@echo "  make aggregate-h3    Build only H3 aggregates for MONTH"
 	@echo "  make aggregate-divisions Build only division aggregates for MONTH"
+	@echo "  make qa-day          Run QA checks for DATE"
 	@echo "  make qa-month        Run QA checks for MONTH"
 	@echo "  make qa-summary      Run QA summary across all data"
+	@echo "  make daily           Capture + normalize + aggregate + qa for yesterday"
 	@echo ""
 	@echo "Backfill:"
 	@echo "  make backfill RANGE=2023-01-01..2023-03-31"
 	@echo ""
 	@echo "Utilities:"
+	@echo "  make test            Run unit tests"
 	@echo "  make clean           Remove temporary files"
 	@echo "  make visualize       Generate choropleth maps for YEAR (default: 2025)"
 	@echo ""
@@ -34,10 +40,11 @@ help:
 	@echo "  make capture-day DATE=2024-06-30"
 	@echo "  make backfill RANGE=2023-01-01..2023-12-31"
 	@echo "  make visualize YEAR=2025"
+	@echo "  make daily"
 
 # Installation and setup
 setup:
-	pip install -r requirements.txt
+	uv sync
 	mkdir -p data/{raw,processed,aggregates,reference}
 	mkdir -p jobs/{capture,normalize,aggregate}
 	mkdir -p logs
@@ -74,10 +81,10 @@ hexgrids:
 
 # Capture flights for a specific date (default: today)
 DATE ?= $(shell date +%Y-%m-%d)
+YESTERDAY ?= $(shell date -v-1d +%Y-%m-%d 2>/dev/null || date -d yesterday +%Y-%m-%d)
 capture-day:
 	@echo "Capturing flights for $(DATE)..."
-	@echo "TODO: Implement jobs/capture/capture_day.py"
-	# python jobs/capture/capture_day.py --date $(DATE)
+	python jobs/capture/capture_flights.py --date $(DATE)
 
 # Normalize raw data to points and flights
 normalize-day:
@@ -106,6 +113,12 @@ aggregate-month-geo:
 	@echo "Building aggregates for $(MONTH) with GeoJSON export..."
 	python jobs/aggregate/spatial_join.py --month $(MONTH) --resolution 7 --divisions --reporting-districts --neighborhoods --geojson
 	@echo "✓ Aggregates complete for $(MONTH) (Parquet + GeoJSON)"
+
+# Build day-level aggregates
+aggregate-day:
+	@echo "Building aggregates for $(DATE)..."
+	python jobs/aggregate/spatial_join.py --date $(DATE) --resolution 7 --divisions --reporting-districts --neighborhoods
+	@echo "✓ Aggregates complete for $(DATE)"
 
 # Build only H3 aggregates
 aggregate-h3:
@@ -144,7 +157,7 @@ aggregate-reporting-districts-geo:
 	@echo "✓ Reporting district aggregates complete (Parquet + GeoJSON)"
 
 # Build year-level aggregates (all months combined)
-YEAR ?= $(shell date +%Y)
+YEAR ?= 2025
 aggregate-year:
 	@echo "Building year aggregates for $(YEAR)..."
 	python jobs/aggregate/spatial_join.py --year $(YEAR) --resolution 7 --divisions --reporting-districts --neighborhoods
@@ -157,6 +170,10 @@ aggregate-year-geo:
 	@echo "✓ Year aggregates complete for $(YEAR) (Parquet + GeoJSON)"
 
 # QA checks
+qa-day:
+	@echo "Running QA for $(DATE)..."
+	python jobs/normalize/qa_flights.py --date $(DATE)
+
 qa-month:
 	@echo "Running QA for $(MONTH)..."
 	python jobs/normalize/qa_flights.py --month $(MONTH)
@@ -165,12 +182,42 @@ qa-summary:
 	@echo "Running QA summary..."
 	python jobs/normalize/qa_flights.py --summary
 
-# Backfill historical data
+# Capture + normalize + aggregate + qa for yesterday
+daily:
+	@echo "Running daily pipeline for $(YESTERDAY)..."
+	$(MAKE) capture-day DATE=$(YESTERDAY)
+	$(MAKE) normalize-day DATE=$(YESTERDAY)
+	$(MAKE) aggregate-day DATE=$(YESTERDAY)
+	$(MAKE) qa-day DATE=$(YESTERDAY)
+	@echo "✓ Daily pipeline complete for $(YESTERDAY)"
+
+# Install launchd agent (macOS) to run make daily at 2am local
+install-daily:
+	@mkdir -p "$(HOME)/Library/LaunchAgents"
+	@sed "s|__REPO_ROOT__|$(CURDIR)|g; s|__HOME__|$(HOME)|g" \
+		scripts/launchd/com.stiles.lapd-choppers.daily.plist \
+		> "$(HOME)/Library/LaunchAgents/com.stiles.lapd-choppers.daily.plist"
+	@mkdir -p "$(CURDIR)/logs"
+	launchctl bootout "gui/$$(id -u)/com.stiles.lapd-choppers.daily" 2>/dev/null || true
+	launchctl bootstrap "gui/$$(id -u)" "$(HOME)/Library/LaunchAgents/com.stiles.lapd-choppers.daily.plist"
+	@echo "✓ Installed launchd job com.stiles.lapd-choppers.daily (2:00 AM local)"
+	@echo "  Logs: $(CURDIR)/logs/daily.launchd.out.log"
+
+uninstall-daily:
+	launchctl bootout "gui/$$(id -u)/com.stiles.lapd-choppers.daily" 2>/dev/null || true
+	rm -f "$(HOME)/Library/LaunchAgents/com.stiles.lapd-choppers.daily.plist"
+	@echo "✓ Removed launchd job com.stiles.lapd-choppers.daily"
+
+# Backfill historical data: RANGE=YYYY-MM-DD..YYYY-MM-DD
 RANGE ?= 2023-01-01..2023-12-31
 backfill:
 	@echo "Backfilling range: $(RANGE)"
-	@echo "TODO: Implement jobs/capture/backfill.py"
-	# python jobs/capture/backfill.py --range $(RANGE)
+	@start=$${RANGE%%..*}; end=$${RANGE##*..}; \
+		./scripts/batch_capture.sh "$$start" "$$end"
+
+# Unit tests
+test:
+	python -m pytest tests/ -q
 
 # Clean temporary files (not raw data)
 clean:
@@ -185,7 +232,6 @@ run-day: capture-day normalize-day aggregate-day qa-day
 	@echo "✓ Pipeline complete for $(DATE)"
 
 # Visualizations
-YEAR ?= 2025
 PALETTE ?= YlOrRd
 visualize:
 	@echo "Generating choropleth maps for $(YEAR) with $(PALETTE) palette..."
@@ -194,4 +240,3 @@ visualize:
 visualize-layer:
 	@echo "Generating map for $(LAYER) ($(YEAR)) with $(PALETTE) palette..."
 	python scripts/plot_aggregates.py --year $(YEAR) --layer $(LAYER) --palette $(PALETTE)
-

@@ -8,8 +8,8 @@ Tools for tracking LAPD helicopter flights using Flightradar24 data.
 
 ```bash
 # Install dependencies
-uv venv && source .venv/bin/activate
-uv pip install -r requirements.txt
+uv sync
+source .venv/bin/activate
 
 # Set API key
 export FLIGHTRADAR_API_KEY="your-key-here"
@@ -75,8 +75,8 @@ make aggregate-reporting-districts-geo MONTH=2025-09
 **Geographic layers:**
 - **H3 hexagons** (~1 mile): Uniform grid, best for spatial analysis
 - **LAPD divisions** (21): Official police boundaries
-- **Reporting districts** (1,134): Fine-grained police zones (excludes RD 119)
-- **LA City neighborhoods** (114): **Most relatable for residents**
+- **Reporting districts** (1,134 after filters): 1,191 in the source layer; aggregation keeps `agency == "PD"` (1,135) and drops RD 119 (heliport)
+- **LA City neighborhoods** (114): most relatable for residents
 
 **Output formats:**
 - **Parquet** (default): Compact, fast queries, no geometries (17-51 KB)
@@ -172,7 +172,7 @@ lapd-choppers/
 ├── scripts/                 # Small CLIs (boundaries, aircraft master, etc.)
 ├── visuals/                 # Generated choropleth maps (gitignored)
 ├── notebooks/               # Ad hoc QA only
-├── requirements.txt
+├── pyproject.toml
 ├── PLANNING.md              # Full architecture & roadmap
 └── REPORTING.md             # Story ideas & findings (gitignored)
 ```
@@ -218,7 +218,7 @@ data/
     aircraft_master.json                     # 18 LAPD helicopters
     lapd_divisions.geojson                   # 21 LAPD divisions
     lapd_bureaus.geojson                     # 4 LAPD bureaus
-    lapd_reporting_districts.geojson         # 1,191 reporting districts
+    lapd_reporting_districts.geojson         # 1,191 districts (1,135 LAPD PD)
     la_city_boundary.geojson                 # LA City boundary
     la_county_boundary.geojson               # LA County boundary
     la_city_boundary_h3_res7.geojson         # H3 hexagon grid (city)
@@ -237,7 +237,7 @@ Hosted reference files:
 **LAPD Boundaries:**
 - [lapd_divisions.geojson](http://stilesdata.com/lapd-choppers/reference/lapd_divisions.geojson) - 21 LAPD patrol divisions
 - [lapd_bureaus.geojson](http://stilesdata.com/lapd-choppers/reference/lapd_bureaus.geojson) - 4 LAPD bureaus
-- [lapd_reporting_districts.geojson](http://stilesdata.com/lapd-choppers/reference/lapd_reporting_districts.geojson) - 1,191 reporting districts
+- [lapd_reporting_districts.geojson](http://stilesdata.com/lapd-choppers/reference/lapd_reporting_districts.geojson) - 1,191 districts in the source layer (1,135 with `agency == "PD"`; aggregation also excludes RD 119)
 
 **Geographic Boundaries:**
 - [la_city_boundary.geojson](http://stilesdata.com/lapd-choppers/reference/la_city_boundary.geojson) - LA City boundary
@@ -249,7 +249,7 @@ Hosted reference files:
 - [la_city_boundary_h3_res7.geojson](http://stilesdata.com/lapd-choppers/reference/la_city_boundary_h3_res7.geojson) - ~1 mile resolution (226 hexagons)
 - [la_county_boundary_h3_res7.geojson](http://stilesdata.com/lapd-choppers/reference/la_county_boundary_h3_res7.geojson) - ~1 mile resolution (1,180 hexagons)
 
-**Note:** All boundaries include `area_sqmi` field for normalization. Area is calculated automatically when boundaries are fetched.
+**Note:** All boundaries include an `area_sqmi` field for normalization. Area is calculated in California Albers (EPSG:3310) when boundaries are fetched.
 
 To refresh:
 ```bash
@@ -265,16 +265,32 @@ python scripts/fetch_boundaries.py --only county  # Just county boundaries
 make hexgrids
 ```
 
+### Daily pipeline
+
+```bash
+# Capture, normalize, aggregate and QA for yesterday
+make daily
+
+# Or a specific date
+make run-day DATE=2025-10-12
+
+# Install a macOS launchd job (2:00 AM local)
+make install-daily
+```
+
+### Tests
+
+```bash
+make test
+```
+
 ## FAA aircraft registry (Hangarbay)
 
 We use [Hangarbay](https://github.com/stiles/hangarbay) to keep a local, queryable FAA registry for N-number lookups and icao24 ↔ N-number mapping used during callsign backfilling.
 
 ```bash
-# Install (already in requirements.txt)
-uv pip install hangarbay
-
 # Update local FAA registry (~1 minute)
-make hangar-update       # runs: hangar update
+make hangar-update
 ```
 
 Backfilling behavior:

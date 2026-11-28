@@ -1,0 +1,129 @@
+{
+  "data": [
+    {
+      "fr24_id": "3fea782c",
+      "tracks": [
+        {
+          "timestamp": "2026-05-28T18:53:12Z",
+          "lat": 34.2159,
+          "lon": -118.49573,
+          "alt": 0,
+          "gspeed": 1,
+          "vspeed": 0,
+          "track": 205,
+          "squawk": "0",
+          "callsign": "N230LA",
+          "source": "ADSB"
+        },
+        {
+          "timestamp": "2026-05-28T18:53:20Z",
+          "lat": 34.21561,
+          "lon": -118.49562,
+          "alt": 0,
+          "gspeed": 1,
+          "vspeed": 0,
+          "track": 205,
+          "squawk": "0",
+          "callsign": "N230LA",
+          "source": "ADSB"
+        },
+        {
+          "timestamp": "2026-05-28T18:53:58Z",
+          "lat": 34.21634,
+          "lon": -118.4957,
+          "alt": 0,
+          "gspeed": 1,
+          "vspeed": 0,
+          "track": 205,
+          "squawk": "0",
+          "callsign": "N230LA",
+          "source": "ADSB"
+        },
+        {
+          "timestamp": "2026-05-28T18:54:21Z",
+          "lat": 34.21552,
+          "lon": -118.49569,
+          "alt": 0,
+          "gspeed": 1,
+          "vspeed": 0,
+          "track": 205,
+          "squawk": "0",
+          "callsign": "N230LA",
+          "source": "ADSB"
+        },
+        {
+          "timestamp": "2026-05-28T18:54:39Z",
+          "lat": 34.21591,
+          "lon": -118.49584,
+          "alt": 750,
+          "gspeed": 1,
+          "vspeed": 0,
+          "track": 90,
+          "squawk": "0",
+          "callsign": "N230LA",
+          "source": "ADSB"
+        },
+        {
+          "timestamp": "2026-05-28T18:54:51Z",
+          "lat": 34.21605,
+          "lon": -118.49621,
+          "alt": 0,
+          "gspeed": 0,
+          "vspeed": 0,
+          "track": 205,
+          "squawk": "0",
+          "callsign": "N230LA",
+          "source": "ADSB"
+        },
+        {
+          "timestamp": "2026-05-28T18:55:00Z",
+          "lat": 34.21608,
+          "lon": -118.49642,
+          "alt": 0,
+          "gspeed": 1,
+          "vspeed": 0,
+          "track": 205,
+          "squawk": "0",
+          "callsign": "N230LA",
+          "source": "ADSB"
+        },
+        {
+          "timestamp": "2026-05-28T18:55:33Z",
+          "lat": 34.21652,
+          "lon": -118.49525,
+          "alt": 0,
+          "gspeed": 1,
+          "vspeed": 0,
+          "track": 205,
+          "squawk": "0",
+          "callsign": "N230LA",
+          "source": "ADSB"
+        },
+        {
+          "timestamp": "2026-05-28T18:55:42Z",
+          "lat": 34.21598,
+          "lon": -118.49548,
+          "alt": 0,
+          "gspeed": 1,
+          "vspeed": 0,
+          "track": 205,
+          "squawk": "0",
+          "callsign": "N230LA",
+          "source": "ADSB"
+        },
+        {
+          "timestamp": "2026-05-28T18:56:04Z",
+          "lat": 34.21606,
+          "lon": -118.4962,
+          "alt": 0,
+          "gspeed": 0,
+          "vspeed": 0,
+          "track": 205,
+          "squawk": "0",
+          "callsign": "N230LA",
+          "source": "ADSB"
+        }
+      ]
+    }
+  ]
+}

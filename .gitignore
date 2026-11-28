@@ -9,10 +9,10 @@ data/aggregates_*/
 visuals/
 *.zip
 *.parquet
+# Local status notes (not the living plan)
 BOUNDARIES_COMPLETE.md
 NORMALIZATION_COMPLETE.md
 PHASE2_COMPLETE.md
-PLANNING.md
 REPORTING.md
 
 # Keep reference data visible for version control
