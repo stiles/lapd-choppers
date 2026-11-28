@@ -5,6 +5,7 @@ archive/
 data/raw/
 data/processed/
 data/aggregates/
+data/aggregates_*/
 visuals/
 *.zip
 *.parquet

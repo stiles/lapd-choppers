@@ -46,18 +46,15 @@ setup:
 # Update FAA registry via Hangarbay (downloads to ~/.hangarbay/data)
 hangar-update:
 	@echo "Updating FAA aircraft registry via Hangarbay..."
-	hangar update
+	python -c "import hangarbay as hb; hb.load_data(force=True)"
 	@echo "✓ Hangarbay data updated"
 
-# Refresh FAA aircraft master
+# Refresh LAPD aircraft master from Hangarbay
 aircraft:
-	@echo "Downloading FAA database (~67MB)..."
-	curl -# -o /tmp/ReleasableAircraft.zip https://registry.faa.gov/database/ReleasableAircraft.zip
+	@echo "Building aircraft master from Hangarbay..."
 	python scripts/build_aircraft_master.py \
-		--zip /tmp/ReleasableAircraft.zip \
 		--out data/reference/aircraft_master.json \
 		--csv data/reference/aircraft_master.csv
-	rm /tmp/ReleasableAircraft.zip
 	@echo "✓ Aircraft master updated"
 
 # Fetch all geographic boundaries (one-time setup)

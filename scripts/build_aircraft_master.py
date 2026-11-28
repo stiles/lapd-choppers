@@ -1,214 +1,213 @@
 #!/usr/bin/env python3
 """
-Build LAPD aircraft master list from FAA Releasable Aircraft database.
+Build LAPD aircraft master list from the Hangarbay FAA registry.
 
-This script expects the ReleasableAircraft.zip file to already be downloaded.
-Use the Makefile target `make aircraft` which handles the download via curl.
+Selects rotorcraft (type 6) registered to LAPD / Los Angeles Police or to the
+City of Los Angeles at 555 Ramirez St (Air Support Division). Keeps previously
+tracked tails that have left the fleet so historical joins still resolve.
 
 Usage:
-    python scripts/build_aircraft_master.py --zip path/to/ReleasableAircraft.zip --out data/reference/aircraft_master.json
+    python scripts/build_aircraft_master.py
+    python scripts/build_aircraft_master.py --out data/reference/aircraft_master.json
 """
 
+from __future__ import annotations
+
 import argparse
-import tempfile
-import zipfile
+import json
 from datetime import datetime
 from pathlib import Path
 
+import hangarbay as hb
 import pandas as pd
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_OUT = PROJECT_ROOT / "data" / "reference" / "aircraft_master.json"
+DEFAULT_CSV = PROJECT_ROOT / "data" / "reference" / "aircraft_master.csv"
 
-def clean_columns(df):
-    """Normalize column names to lowercase with underscores."""
-    df.columns = (
-        df.columns.str.strip()
-        .str.lower()
-        .str.replace(" ", "_", regex=False)
-        .str.replace("(", "", regex=False)
-        .str.replace(")", "", "", regex=False)
-        .str.replace("-", "_", regex=False)
-    )
+# Fixed-wing at the same address (e.g. Beech C-12C N851EM) are out of scope.
+ROTORCRAFT_TYPE = "6"
 
-
-def load_faa_database(zip_path):
-    """Load and extract FAA Releasable Aircraft database from zip file."""
-    print(f"Loading FAA database from {zip_path}...")
-    
-    with zipfile.ZipFile(zip_path) as z:
-        # Extract to temp directory
-        with tempfile.TemporaryDirectory() as tmpdir:
-            z.extractall(tmpdir)
-            tmppath = Path(tmpdir)
-            
-            # Read the two key files
-            master_path = tmppath / "MASTER.txt"
-            reference_path = tmppath / "ACFTREF.txt"
-            
-            print("Reading MASTER.txt...")
-            master = pd.read_csv(master_path, low_memory=False)
-            
-            print("Reading ACFTREF.txt...")
-            reference = pd.read_csv(reference_path, low_memory=False)
-            
-            return master, reference
-
-
-def filter_lapd_helicopters(master, reference):
-    """
-    Filter for helicopters registered to LAPD Air Support Division.
-    
-    Args:
-        master: FAA MASTER.txt as DataFrame
-        reference: FAA ACFTREF.txt as DataFrame
-    
-    Returns:
-        DataFrame with LAPD helicopters only
-    """
-    clean_columns(master)
-    clean_columns(reference)
-    
-    # Merge aircraft master with reference data
-    merged = pd.merge(master, reference, left_on="mfr_mdl_code", right_on="code")
-    
-    # Filter for:
-    # - Address: 555 RAMIREZ ST (LAPD Air Support Division)
-    # - Type: 6 (rotorcraft/helicopter)
-    print("Filtering for LAPD helicopters at 555 Ramirez St...")
-    lapd = merged[
-        merged["street"].str.contains("555 RAMIREZ ST", na=False) &
-        (merged["type_acft"] == 6)
-    ].copy()
-    
-    print(f"Found {len(lapd)} LAPD helicopters")
-    
-    return lapd
+ACTIVE_SQL = """
+SELECT
+  TRIM(a.n_number) AS n_number,
+  LOWER(TRIM(a.mode_s_code_hex)) AS icao24,
+  TRIM(mm.maker) AS mfr,
+  TRIM(mm.model) AS model,
+  CAST(mm.type AS INTEGER) AS type,
+  a.year_mfr,
+  TRIM(o.owner_name) AS owner_name,
+  TRIM(o.address) AS street,
+  TRIM(o.city) AS city,
+  TRIM(o.state) AS state,
+  a.cert_issue_date,
+  a.reg_expiration,
+  a.reg_status
+FROM aircraft_decoded a
+JOIN owners_clean o ON a.n_number = o.n_number
+LEFT JOIN aircraft_make_model mm ON a.mfr_mdl_code = mm.mfr_mdl_code
+WHERE o.state = 'CA'
+  AND CAST(mm.type AS VARCHAR) = '6'
+  AND (
+    UPPER(COALESCE(o.address, '')) LIKE '%555 RAMIREZ%'
+    OR UPPER(COALESCE(o.owner_name, '')) LIKE '%LAPD%'
+    OR UPPER(COALESCE(o.owner_name, '')) LIKE '%LOS ANGELES POLICE%'
+  )
+ORDER BY a.n_number
+"""
 
 
-def build_canonical_schema(lapd_df):
-    """
-    Extract canonical fields per PLANNING.md schema.
-    
-    Canonical fields:
-    icao24, n_number, mfr, model, type, owner_name, owner_addr,
-    cert_issue, expiry, unique_id
-    """
-    canonical = lapd_df[[
-        "mode_s_code_hex",
-        "n_number",
-        "mfr",
-        "model",
-        "type_acft",
-        "name",
-        "street",
-        "city",
-        "state",
-        "cert_issue_date",
-        "expiration_date",
-        "unique_id",
-        "year_mfr",
-    ]].rename(columns={
-        "mode_s_code_hex": "icao24",
-        "type_acft": "type",
-        "name": "owner_name",
-        "cert_issue_date": "cert_issue",
-        "expiration_date": "expiry",
-    }).copy()
-    
-    # Strip all string columns (FAA data has fixed-width fields with trailing spaces)
-    for col in canonical.select_dtypes(include=['object']).columns:
-        canonical[col] = canonical[col].str.strip()
-    
-    # Combine address fields
-    canonical["owner_addr"] = (
-        canonical["street"] + ", " +
-        canonical["city"] + ", " +
-        canonical["state"]
-    )
-    
-    # Clean icao24: lowercase
-    canonical["icao24"] = canonical["icao24"].str.lower()
-    
-    # Add metadata
-    canonical["updated_at"] = datetime.now().isoformat()
-    
-    # Final column order
-    final = canonical[[
-        "icao24",
-        "n_number",
-        "mfr",
-        "model",
-        "type",
-        "year_mfr",
-        "owner_name",
-        "owner_addr",
-        "cert_issue",
-        "expiry",
-        "unique_id",
-        "updated_at",
-    ]].sort_values("n_number").reset_index(drop=True)
-    
-    return final
+def load_previous_master(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    with open(path) as f:
+        return json.load(f)
 
 
-def main():
+def format_date(value) -> str | None:
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return None
+    if isinstance(value, str):
+        return value.replace("-", "")[:8]
+    return pd.Timestamp(value).strftime("%Y%m%d")
+
+
+def row_to_record(row: pd.Series, updated_at: str, active: bool = True) -> dict:
+    street = (row.get("street") or "").strip()
+    city = (row.get("city") or "").strip()
+    state = (row.get("state") or "").strip()
+    owner_addr = ", ".join(p for p in [street, city, state] if p)
+
+    return {
+        "icao24": str(row["icao24"]).lower().strip(),
+        "n_number": str(row["n_number"]).strip(),
+        "mfr": str(row.get("mfr") or "").strip(),
+        "model": str(row.get("model") or "").strip(),
+        "type": int(row.get("type") or 6),
+        "year_mfr": int(row["year_mfr"]) if pd.notna(row.get("year_mfr")) else None,
+        "owner_name": str(row.get("owner_name") or "").strip(),
+        "owner_addr": owner_addr,
+        "cert_issue": format_date(row.get("cert_issue_date") or row.get("cert_issue")),
+        "expiry": format_date(row.get("reg_expiration") or row.get("expiry")),
+        "unique_id": row.get("unique_id"),
+        "reg_status": str(row.get("reg_status") or "").strip() or None,
+        "active": active,
+        "updated_at": updated_at,
+    }
+
+
+def build_master(previous: list[dict]) -> pd.DataFrame:
+    updated_at = datetime.now().isoformat()
+    active_df = hb.query(ACTIVE_SQL)
+    print(f"Active LAPD / 555 Ramirez rotorcraft: {len(active_df)}")
+
+    prev_by_n = {a["n_number"]: a for a in previous}
+    records = []
+
+    for _, row in active_df.iterrows():
+        rec = row_to_record(row, updated_at, active=True)
+        # Preserve unique_id from the previous master when Hangarbay lacks it
+        if rec["unique_id"] is None and rec["n_number"] in prev_by_n:
+            rec["unique_id"] = prev_by_n[rec["n_number"]].get("unique_id")
+        records.append(rec)
+
+    active_ns = {r["n_number"] for r in records}
+
+    # Keep retired / transferred tails for historical icao24 joins
+    for n_number, old in prev_by_n.items():
+        if n_number in active_ns:
+            continue
+        print(f"Keeping retired tail N{n_number} ({old.get('icao24')}) for history")
+        # Prefer current FAA status if the N-number still exists
+        current = hb.search(n_number)
+        note_status = None
+        note_owner = None
+        if len(current):
+            note_status = str(current.iloc[0].get("reg_status") or "")
+            note_owner = str(current.iloc[0].get("owner_name") or "")
+        rec = {
+            "icao24": old["icao24"],
+            "n_number": old["n_number"],
+            "mfr": old.get("mfr"),
+            "model": old.get("model"),
+            "type": old.get("type", 6),
+            "year_mfr": old.get("year_mfr"),
+            "owner_name": old.get("owner_name"),
+            "owner_addr": old.get("owner_addr"),
+            "cert_issue": old.get("cert_issue"),
+            "expiry": old.get("expiry"),
+            "unique_id": old.get("unique_id"),
+            "reg_status": note_status or "Retired from LAPD fleet",
+            "active": False,
+            "notes": (
+                f"No longer at LAPD Air Support; current FAA owner/status: "
+                f"{note_owner or 'unknown'} / {note_status or 'unknown'}"
+            ),
+            "updated_at": updated_at,
+        }
+        records.append(rec)
+
+    out = pd.DataFrame(records).sort_values("n_number").reset_index(drop=True)
+    if "unique_id" in out.columns:
+        out["unique_id"] = out["unique_id"].apply(
+            lambda v: int(v) if pd.notna(v) else None
+        )
+    return out
+
+
+def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Build LAPD aircraft master from FAA database"
+        description="Build LAPD aircraft master from Hangarbay FAA registry"
     )
+    parser.add_argument("--out", default=str(DEFAULT_OUT), help="Output JSON path")
+    parser.add_argument("--csv", default=str(DEFAULT_CSV), help="Output CSV path")
     parser.add_argument(
-        "--zip",
-        required=True,
-        help="Path to ReleasableAircraft.zip file"
+        "--previous",
+        default=str(DEFAULT_OUT),
+        help="Previous master JSON (used to keep retired tails)",
     )
-    parser.add_argument(
-        "--out",
-        required=True,
-        help="Output path for aircraft_master.json"
-    )
-    parser.add_argument(
-        "--csv",
-        help="Optional: also save as CSV"
-    )
-    
     args = parser.parse_args()
-    
-    # Validate zip file exists
-    zip_path = Path(args.zip)
-    if not zip_path.exists():
-        print(f"Error: {args.zip} not found")
-        print("Download it first with: curl -O https://registry.faa.gov/database/ReleasableAircraft.zip")
+
+    status = hb.status()
+    if not status.get("data_exists"):
+        print("No Hangarbay data. Run: python -c 'import hangarbay as hb; hb.load_data()'")
+        print("Or: hangar update --data-root ~/.hangarbay/data")
         return 1
-    
-    # Load and process
-    master, reference = load_faa_database(zip_path)
-    lapd_helicopters = filter_lapd_helicopters(master, reference)
-    canonical = build_canonical_schema(lapd_helicopters)
-    
-    # Ensure output directory exists
+
+    print(
+        f"Hangarbay snapshot {status.get('snapshot_date')} "
+        f"({status.get('aircraft_count'):,} aircraft, {status.get('age_days')} days old)"
+    )
+
+    previous = load_previous_master(Path(args.previous))
+    print(f"Previous master: {len(previous)} aircraft")
+
+    master = build_master(previous)
+
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    
-    # Write JSON
-    print(f"Writing JSON to {args.out}...")
-    canonical.to_json(args.out, orient="records", indent=2)
-    
-    # Optional CSV
+    # Convert pandas/numpy scalars for clean JSON
+    records = json.loads(master.to_json(orient="records"))
+    with open(out_path, "w") as f:
+        json.dump(records, f, indent=2)
+        f.write("\n")
+    print(f"Wrote {out_path} ({len(records)} aircraft)")
+
     if args.csv:
         csv_path = Path(args.csv)
         csv_path.parent.mkdir(parents=True, exist_ok=True)
-        print(f"Writing CSV to {args.csv}...")
-        canonical.to_csv(args.csv, index=False)
-    
-    # Summary
-    print("\n✓ Aircraft master built successfully")
-    print(f"  Total aircraft: {len(canonical)}")
-    print(f"  Output: {args.out}")
-    
-    # Show sample
-    print("\nSample aircraft:")
-    for _, row in canonical.head(3).iterrows():
-        print(f"  N{row['n_number']} ({row['icao24']}) - {row['mfr']} {row['model']}")
+        master.to_csv(csv_path, index=False)
+        print(f"Wrote {csv_path}")
+
+    active = master[master["active"] == True]  # noqa: E712
+    retired = master[master["active"] == False]  # noqa: E712
+    print(f"\nActive: {len(active)}  Retired (kept): {len(retired)}")
+    print("Active tails:", ", ".join(f"N{n}" for n in active["n_number"]))
+    if len(retired):
+        print("Retired tails:", ", ".join(f"N{n}" for n in retired["n_number"]))
+
+    return 0
 
 
 if __name__ == "__main__":
-    main()
-
+    raise SystemExit(main())

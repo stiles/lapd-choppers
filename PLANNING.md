@@ -10,11 +10,11 @@ This section is the current plan. Everything below it is the original October 20
 
 | Stage | Covers | Notes |
 |---|---|---|
-| Raw capture | Jan. 1, 2024 to Nov. 25, 2026 | Missing July 5–11, 2026. Stray Jan. 1, 2023 folders. Run by hand with `scripts/batch_capture.sh`; nothing is scheduled |
-| Normalized parquet | Jan. 1, 2024 to April 2, 2026 | Backlog from April 3, 2026 |
-| Aggregates | 2025 only, built Oct. 19, 2025 | Cover January to mid-October 2025 and use the old, inflated areas |
-| Maps in `visuals/` | 2025, built Oct. 19, 2025 | Same caveats as the aggregates |
-| Aircraft master | Built Oct. 11, 2025 | 18 tails; N661PD has no flights in the archive |
+| Raw capture | Jan. 1, 2024 to Nov. 25, 2026 | July 5–11, 2026 filled. Run by hand with `scripts/batch_capture.sh`; nothing is scheduled |
+| Normalized parquet | Jan. 1, 2024 to Nov. 25, 2026 | April–Nov 2026 backlog closed Nov. 27 |
+| Aggregates | 2024, 2025, 2026 (through Nov. 25), rebuilt Nov. 27, 2026 | California Albers areas; Oct. 2025 snapshot kept in `data/aggregates_2025_oct19_snapshot/` |
+| Maps in `visuals/` | 2024–2026, rebuilt Nov. 27, 2026 | Match the rebuilt aggregates |
+| Aircraft master | Rebuilt Nov. 27, 2026 via Hangarbay | 17 active + 2 retired (N661PD, N662PD); new N233LA; N661PD still has no flights |
 
 Done on Nov. 27, 2026: areas are measured in California Albers (EPSG:3310) instead of Web Mercator, and the stored areas in `data/reference/` are recomputed (commit `444be26`, branch `fix-area-projection`). Web Mercator overstated area by about 46%, so per-square-mile rates computed before the fix are about 31% too low. Ratios between areas are nearly unaffected.
 
@@ -32,19 +32,23 @@ Don't copy `.venv/` or `notebooks/.venv/`; rebuild with `uv venv && uv pip insta
 ### Plan
 
 1. **Re-run 2025 with correct areas.**
-   - [ ] Merge `fix-area-projection`
-   - [ ] Copy `data/aggregates/` aside to keep the October 2025 snapshot
-   - [ ] `make aggregate-year-geo YEAR=2025` and `make visualize YEAR=2025`
-   - [ ] Update the per-square-mile figures and the methodology note in `REPORTING.md`
-   - [ ] Re-upload the reference files to stilesdata.com; the hosted copies have the old areas
+   - [x] Merge `fix-area-projection`
+   - [x] Copy `data/aggregates/` aside to keep the October 2025 snapshot (`data/aggregates_2025_oct19_snapshot/`)
+   - [x] `make aggregate-year-geo YEAR=2025` and `make visualize YEAR=2025`
+   - [x] Update the per-square-mile figures and the methodology note in `REPORTING.md`
+   - [x] Re-upload the reference files to stilesdata.com; the hosted copies have the old areas
 2. **Close the data gaps.**
-   - [ ] Capture July 5–11, 2026
-   - [ ] Delete the stray `2023-01-01` folders and log
-   - [ ] Normalize April 3, 2026 onward
-   - [ ] Build 2024 and 2026 aggregates
+   - [x] Capture July 5–11, 2026
+   - [x] Delete the stray `2023-01-01` folders and log
+   - [x] Normalize April 3, 2026 onward
+   - [x] Build 2024 and 2026 aggregates
 3. **Refresh the fleet list.**
-   - [ ] Rebuild the aircraft master against the current FAA registry
-   - [ ] Decide how to handle N661PD and any tails added or retired since October 2025; keep retired tails for history
+   - [x] Rebuild the aircraft master against the current FAA registry (Hangarbay snapshot 2026-11-27)
+   - [x] Decide how to handle N661PD and any tails added or retired since October 2025; keep retired tails for history
+     - Added **N233LA** (icao24 `a214a0`, AS350B3, City of Los Angeles @ 555 Ramirez, cert 2025-04-03). Backfilled Apr 3, 2025–Nov 26, 2026: 898 flights, ~2,087 hours. 2025/2026 aggregates rebuilt.
+     - Marked **N661PD** and **N662PD** inactive: both left LAPD; FAA now shows Registration Pending in Meaford, Ontario (status date 2026-04-22). Kept in master for history. N661PD still has 0 track files; N662PD has 244.
+     - Excluded fixed-wing **N851EM** (Beech C-12C) at the same address
+     - Capture now skips `active: false` tails
 4. **Explain the 2026 volume jump** before any year-over-year claim. Raw track files: 4,460 for 2024, 7,944 for 2025, 10,271 for 2026 through Nov. 25.
    - [ ] Chart flights and hours per tail per month to separate more flying from better FR24 coverage
 5. **Review the method in `jobs/aggregate/spatial_join.py`.**

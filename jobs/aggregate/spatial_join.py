@@ -957,11 +957,8 @@ def main():
             
             # Also save GeoJSON if requested
             if args.geojson:
-                # Merge with geometries
+                # Merge geometries only; area_sqmi already lives on hood_agg
                 neighborhoods_subset = neighborhoods_gdf[["name", "geometry"]].copy()
-                if "area_sqmi" in neighborhoods_gdf.columns:
-                    neighborhoods_subset["area_sqmi"] = neighborhoods_gdf["area_sqmi"]
-                
                 hood_with_geom = neighborhoods_subset.merge(
                     hood_agg,
                     left_on="name",

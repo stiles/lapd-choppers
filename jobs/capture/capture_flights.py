@@ -215,14 +215,17 @@ def main() -> int:
     api = FR24API(token)
 
     aircraft = load_aircraft_master()
-    # Each entry should include n_number and icao24
+    # Capture active tails only; retired entries stay in the master for history
     reg_to_icao = [
-        (a.get("n_number"), a.get("icao24")) for a in aircraft if a.get("n_number") and a.get("icao24")
+        (a.get("n_number"), a.get("icao24"))
+        for a in aircraft
+        if a.get("n_number") and a.get("icao24") and a.get("active", True)
     ]
 
-    # Filter if --only provided
+    # Filter if --only provided (accept N233LA or 233LA)
     if args.only:
-        reg_to_icao = [x for x in reg_to_icao if x[0] == args.only]
+        only_reg = args.only.upper().lstrip("N")
+        reg_to_icao = [x for x in reg_to_icao if x[0].upper().lstrip("N") == only_reg]
         if not reg_to_icao:
             print(f"No aircraft found matching registration {args.only}")
             return 1
